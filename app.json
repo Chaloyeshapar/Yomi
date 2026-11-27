@@ -3,7 +3,7 @@
     "name": "Yomi",
     "slug": "yomii",
     "owner": "chaloyeshapers-team",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "scheme": "yomii",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
