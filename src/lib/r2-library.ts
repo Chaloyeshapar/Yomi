@@ -33,8 +33,14 @@ const onPhone = (download: R2Download) => {
   }
 };
 
-export const findDownload = (storageId: string, key: string) =>
-  r2DownloadsStore.get().find((item) => item.storageId === storageId && item.key === key && onPhone(item));
+/**
+ * The offline copy of an object. Pass the size R2 reports now, when known: a file replaced
+ * or renamed outside Yomi keeps its name but must not play the old copy.
+ */
+export const findDownload = (storageId: string, key: string, size?: number) =>
+  r2DownloadsStore.get().find(
+    (item) => item.storageId === storageId && item.key === key && (size === undefined || item.size === size) && onPhone(item),
+  );
 
 /* Downloads in progress. They carry on when the screen that started them is closed. */
 
@@ -127,7 +133,16 @@ export async function downloadVideo(storage: R2Connection, object: R2ListedObjec
       id, storageId: storage.id, storageName: storage.name, key: object.key, name,
       uri: file.uri, size: object.size, downloadedAt: Date.now(), galleryAssetId,
     };
-    r2DownloadsStore.set((list) => [download, ...list.filter((item) => !(item.storageId === storage.id && item.key === object.key))]);
+    const replaced = (item: R2Download) => item.storageId === storage.id && item.key === object.key;
+    for (const old of r2DownloadsStore.get().filter(replaced)) {
+      try {
+        const oldFile = new File(old.uri);
+        if (oldFile.exists) oldFile.delete();
+      } catch {
+        // An orphaned file only costs space.
+      }
+    }
+    r2DownloadsStore.set((list) => [download, ...list.filter((item) => !replaced(item))]);
     part = null;
   } catch (error) {
     if (!cancelled) Alert.alert(`Could not download "${name}"`, reason(error));
