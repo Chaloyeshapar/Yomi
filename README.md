@@ -1,48 +1,125 @@
-<img src="assets/images/icon.png" width="96" alt="Yomi icon">
-
 # Yomi
 
-A video player built with Expo (SDK 58), made by [WhyUmar](https://github.com/whyumar).
-Android is the main target; iOS builds from the same code.
+<img src="assets/images/icon.png" alt="Yomi app icon" width="88">
+
+**Yomi** is a video player for Android and iOS, built with Expo and React Native. Android is the primary target, with iOS supported from the same codebase.
+
+Yomi combines an on-device video library and a gesture-driven player with playlists, watch history, WebDAV browsing, and Cloudflare R2 integration.
 
 ## Features
 
-- **Design:** Apple-style interface with an optional liquid glass look; folder colours; optional Playlists tab
-- **Player buttons:** choose size, opacity and which buttons show
-- **Library:** folders, folder tree or all videos; list or grid; natural sorting; search; resume button; "new" and progress markers; hidden folders; multi-select to play, share, delete or add to a playlist
-- **Player:** resume, autoplay, shuffle and repeat, 0.25–4× speed, audio and subtitle tracks, external SRT/VTT/ASS with delay and styling, scale modes, rotation, lock, picture-in-picture, background playback
-- **Gestures:** swipe to seek, brightness and volume; double tap; pinch to zoom and pan; long press to speed up
-- **Playlists and watch history**
-- **Network:** play a URL and browse WebDAV servers
-- **Cloudflare R2:** list, stream, download, rename and delete the videos in your buckets. Downloads show progress, can be cancelled, play offline, and can be copied to the device gallery (More → Settings → Network & downloads). Keys and WebDAV passwords are kept in secure storage
-- **Open with:** play videos sent from other apps
-- **Settings:** themes, gesture tuning, preferred languages, backup and restore
+### Video library
+- Browse videos by folder, folder tree, or the complete library.
+- Switch between list and grid layouts, sort naturally, and search the library.
+- Resume playback and see new-video and watch-progress markers.
+- Hide folders and select multiple videos to play, share, delete, or add to playlists.
 
-## Limitations
+### Video player
+- Resume playback, autoplay, shuffle, and repeat.
+- Playback speed from 0.25× to 4×.
+- Select audio and subtitle tracks.
+- Load external SRT, VTT, and ASS subtitle files, with timing delay and subtitle styling controls.
+- Choose video scaling, rotate the display, lock player controls, and use picture-in-picture.
+- Support background playback where the platform and device allow it.
 
-| Not included | Why |
-| --- | --- |
-| FFmpeg software decoders | `expo-video` uses the device's decoders, so some formats (often AC-3, DTS, TrueHD audio) may not play |
-| Downloading while Yomi is closed | R2 downloads run only while the app is alive; an interrupted one starts again from the beginning |
-| Renaming R2 files over about 5 GB | R2 cannot copy them in one request |
-| HLS and DASH inside R2 buckets | Each segment would need its own signed link |
-| SMB, FTP, SFTP | Needs native client code; WebDAV is supported |
-| Vault, recycle bin, renaming local files, Android TV | Not implemented |
-| Automatic loading of subtitle files next to local videos | Android's media permission only grants video files; open them from the subtitle panel |
-| Styled ASS subtitles from external files | Shown as plain text |
+### Gestures and controls
+- Swipe to seek and adjust brightness or volume.
+- Double-tap playback controls.
+- Pinch to zoom and pan.
+- Long-press to temporarily increase playback speed.
+- Customize player button size, opacity, and visibility.
 
-## Run it
+### Playlists, network, and cloud
+- Create playlists and keep watch history.
+- Play a video from a URL.
+- Browse and stream from WebDAV servers.
+- Connect Cloudflare R2 buckets to list, stream, download, rename, and delete videos.
+- Track and cancel R2 downloads, play downloaded videos offline, and optionally copy downloads to the device gallery.
+- Open videos shared from other apps.
 
-Yomi uses native modules, so it needs its own native build rather than Expo Go. The cloud APK covers 32-bit and 64-bit ARM phones.
+### Personalization and data
+- Choose themes, including an optional liquid-glass appearance.
+- Customize folder colours and optionally show a Playlists tab.
+- Tune gestures and preferred languages.
+- Back up and restore app data.
+- Store R2 credentials and WebDAV passwords in secure storage.
+
+## Requirements
+
+- Node.js and npm.
+- Android Studio and the Android SDK for local Android builds.
+- Xcode on macOS for local iOS builds.
+- An Expo account and EAS access for cloud builds.
+
+Yomi uses native modules, including `expo-video`, media-library access, secure storage, and device controls. **Expo Go is not a supported runtime for this project.** Use a native build for development and testing.
+
+## Getting started
+
+Clone this repository and install dependencies:
 
 ```bash
+git clone https://github.com/Chaloyeshapar/Yomi.git
+cd Yomi
 npm install
-npx expo run:android          # local build, needs Android Studio
-# or build in the cloud
-npx eas-cli@latest build --platform android --profile production   # release APK (use --profile store for a Play Store bundle)
 ```
 
-## Check it
+Run a native development build locally:
+
+```bash
+npm run android
+```
+
+On macOS with Xcode installed, run the iOS app with:
+
+```bash
+npm run ios
+```
+
+The `start` script is also available for starting the Expo bundler:
+
+```bash
+npm run start
+```
+
+## Cloud builds with EAS
+
+The repository includes three Android build profiles in `eas.json`:
+
+| Profile | Output | Use |
+| --- | --- | --- |
+| `preview` | APK | Internal testing and distribution |
+| `production` | APK | Production APK |
+| `store` | Android App Bundle (AAB) | Google Play submission |
+
+Build an APK for internal testing:
+
+```bash
+npx eas-cli@latest build --platform android --profile preview
+```
+
+Build the production APK:
+
+```bash
+npx eas-cli@latest build --platform android --profile production
+```
+
+Build an Android App Bundle for Google Play:
+
+```bash
+npx eas-cli@latest build --platform android --profile store
+```
+
+The EAS configuration uses remote app-version management and automatically increments build numbers for these profiles.
+
+### Expo project configuration
+
+This repository has its own Expo configuration in `app.json`, including its Expo account owner and EAS project ID. Keep this repository's Expo/EAS identity separate from any other Yomi repository: use the `app.json` and `eas.json` from the checkout you are building, and do not copy another repository's project ID or build configuration into this one.
+
+Native app identifiers and plugin settings are also defined in `app.json`. Review that file before changing application identity, native permissions, plugins, or build properties.
+
+## Quality checks
+
+Run the checks defined by this repository:
 
 ```bash
 npm run typecheck
@@ -50,13 +127,37 @@ npm run lint
 npm test
 ```
 
-## Layout
+## Project structure
 
-- `src/app` – screens (Expo Router)
-- `src/player` – player, controls and gestures
-- `src/lib` – library scanning, storage, subtitles, WebDAV
-- `src/components` – shared UI
+```text
+.
+├── assets/             # App icons, splash screen, and other assets
+├── src/
+│   ├── app/            # Expo Router routes and screens
+│   ├── components/     # Shared UI components
+│   ├── lib/            # Library, storage, subtitles, WebDAV, and R2 logic
+│   ├── player/         # Player screen, controls, and gestures
+│   └── theme.ts        # Theme definitions
+├── tests/              # Unit tests
+├── app.json            # Expo app and native configuration
+├── eas.json            # EAS build and submit profiles
+├── package.json        # Dependencies and project scripts
+└── tsconfig.json       # TypeScript configuration
+```
+
+## Known limitations
+
+| Limitation | Details |
+| --- | --- |
+| Software video decoders | Yomi uses device decoders through `expo-video`; some formats or audio codecs (including AC-3, DTS, and TrueHD) may not play on a given device. |
+| Background R2 downloads | Downloads run while Yomi is active. If an interrupted download is restarted, it begins again from the start. |
+| Very large R2 renames | R2 files larger than approximately 5 GB cannot be renamed using the current single-request copy flow. |
+| HLS and DASH in R2 buckets | These streaming formats are not supported for R2 playback because each segment would need its own signed URL. |
+| SMB, FTP, and SFTP | These protocols are not implemented; WebDAV is supported. |
+| Additional library features | A vault, recycle bin, local-file renaming, and Android TV interface are not implemented. |
+| Local sidecar subtitles on Android | Android media access is limited to video files, so subtitles beside local videos must be selected from the player subtitle panel. |
+| Styled external ASS subtitles | External ASS subtitles are displayed as plain text. |
 
 ## License
 
-[GNU GPL v3.0](LICENSE).
+Yomi is distributed under the [GNU General Public License v3.0](LICENSE).
