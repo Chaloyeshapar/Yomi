@@ -9,7 +9,7 @@ export async function resolveSource(item: PlayItem): Promise<{ uri: string; head
   const r2 = parseR2Uri(item.uri);
   // History and playlists don't store passwords, so look them up again.
   if (!r2) return { uri: item.uri, headers: item.headers ?? (await headersFor(item.uri)) };
-  const download = findDownload(r2.storageId, r2.key);
+  const download = findDownload(r2.storageId, r2.key, item.size);
   if (download) return { uri: download.uri };
   return { uri: presignR2Url(await r2Credentials(r2.storageId), r2.key) };
 }
