@@ -72,7 +72,7 @@ export default function R2StorageScreen() {
     );
 
   const playFrom = (index: number) =>
-    play(objects.map((o) => ({ uri: r2Uri(storage.id, o.key), title: baseName(o.key) })), index);
+    play(objects.map((o) => ({ uri: r2Uri(storage.id, o.key), title: baseName(o.key), size: o.size })), index);
 
   return (
     <>
@@ -96,7 +96,7 @@ export default function R2StorageScreen() {
           renderItem={({ item, index }) => {
             const uri = r2Uri(storage.id, item.key);
             const running = active.find((d) => d.uri === uri);
-            const saved = downloads.some((d) => d.storageId === storage.id && d.key === item.key) && !!findDownload(storage.id, item.key);
+            const saved = downloads.some((d) => d.storageId === storage.id && d.key === item.key) && !!findDownload(storage.id, item.key, item.size);
             const status =
               busy?.key === item.key ? busy.label
               : running ? (running.saving ? 'Saving…' : `Downloading ${running.percent}%`)
