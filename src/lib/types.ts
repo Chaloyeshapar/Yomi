@@ -5,6 +5,8 @@ export type PlayItem = {
   headers?: Record<string, string>;
   /** Subtitle file that sits next to a network video. */
   subtitleUri?: string;
+  /** Size in R2 when picked from a bucket listing, to spot an outdated offline copy. */
+  size?: number;
 };
 
 export type Video = PlayItem & {
