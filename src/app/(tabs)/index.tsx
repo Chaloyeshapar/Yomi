@@ -1,0 +1,75 @@
+import { Image } from 'expo-image';
+import { router } from 'expo-router';
+import { Tabs } from 'expo-router/js-tabs';
+import { useState } from 'react';
+import { ActivityIndicator, Linking, View } from 'react-native';
+
+import { MediaList } from '../../components/media';
+import { QuickSettings } from '../../components/quick-settings';
+import { TAB_BAR_HEIGHT } from '../../components/tab-bar';
+import { Button, Empty, Fab, IconButton } from '../../components/ui';
+import { groupFolders, refreshLibrary, sortFolders, sortVideos, treeLevel, treeRoot, useLibrary } from '../../lib/library';
+import { play } from '../../lib/play';
+import { historyStore, playbackStore, prefsStore } from '../../lib/store';
+import { useColors } from '../../theme';
+
+export default function VideosScreen() {
+  const colors = useColors();
+  const prefs = prefsStore.use();
+  const history = historyStore.use();
+  const playback = playbackStore.use();
+  const { status, videos, canAskAgain } = useLibrary();
+  const [settings, setSettings] = useState(false);
+
+  // The most recently played item that is still around.
+  const recent = [...history].sort((a, b) => (playback[b.uri]?.lastPlayed ?? 0) - (playback[a.uri]?.lastPlayed ?? 0))[0];
+  const resume = () => {
+    const index = videos.findIndex((v) => v.uri === recent.uri);
+    if (index < 0) return play([recent]);
+    const siblings = sortVideos(videos.filter((v) => v.folder === videos[index].folder), prefs);
+    play(siblings, siblings.findIndex((v) => v.uri === recent.uri));
+  };
+
+  let content;
+  if (status === 'loading') content = <ActivityIndicator style={{ flex: 1 }} color={colors.text} />;
+  else if (status === 'denied')
+    content = (
+      <Empty icon="lock-closed" title="Allow access to your videos" detail="Yomi only reads videos, to list and play them.">
+        <Button label={canAskAgain ? 'Allow access' : 'Open settings'} onPress={() => (canAskAgain ? refreshLibrary(true) : Linking.openSettings())} />
+      </Empty>
+    );
+  else if (status === 'error')
+    content = (
+      <Empty icon="alert-circle-outline" title="Could not read your videos">
+        <Button label="Try again" onPress={() => refreshLibrary(true)} />
+      </Empty>
+    );
+  else if (prefs.viewMode === 'videos') content = <MediaList videos={sortVideos(videos, prefs)} bottomSpace={180} />;
+  else {
+    const open = (path: string) => router.push({ pathname: '/folder', params: { path } });
+    const level =
+      prefs.viewMode === 'tree' ? treeLevel(videos, treeRoot(videos)) : { folders: groupFolders(videos), videos: [] };
+    content = <MediaList bottomSpace={180} folders={sortFolders(level.folders, prefs)} videos={sortVideos(level.videos, prefs)} onOpenFolder={(f) => open(f.path)} />;
+  }
+
+  return (
+    <View style={{ flex: 1 }}>
+      <Tabs.Screen
+        options={{
+          title: 'Yomi',
+          headerLeft: () => <Image source={require('../../../assets/images/logo.png')} tintColor={colors.text} style={{ width: 30, height: 30, marginLeft: 16 }} />,
+          headerRight: () => (
+            <View style={{ flexDirection: 'row', paddingRight: 4 }}>
+              <IconButton icon="search" label="Search" onPress={() => router.push('/search')} />
+              <IconButton icon="options-outline" label="Quick settings" onPress={() => setSettings(true)} />
+              <IconButton icon="settings-outline" label="Settings" onPress={() => router.push('/settings')} />
+            </View>
+          ),
+        }}
+      />
+      {content}
+      {recent && <Fab bottom={TAB_BAR_HEIGHT + 20} icon="play" label="Resume last video" onPress={resume} />}
+      <QuickSettings visible={settings} onClose={() => setSettings(false)} />
+    </View>
+  );
+}

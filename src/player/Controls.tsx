@@ -1,0 +1,184 @@
+import Slider from '@react-native-community/slider';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Glass } from '../components/glass';
+import { Icon, IconButton } from '../components/ui';
+import { formatTime } from '../lib/format';
+import { playerButtons, type PlayerButtonId } from '../lib/player-buttons';
+import type { ContentScale, LoopMode } from '../lib/types';
+import { radius } from '../theme';
+
+export type Panel = 'audio' | 'subtitles' | 'speed' | 'scale' | 'playlist';
+
+type Props = {
+  title: string;
+  playing: boolean;
+  time: number;
+  duration: number;
+  loop: LoopMode;
+  shuffle: boolean;
+  scale: ContentScale;
+  background: boolean;
+  showRemaining: boolean;
+  hasNext: boolean;
+  hasPrevious: boolean;
+  /** Multiplier for button size; the layout wraps to fit. */
+  size: number;
+  opacity: number;
+  hidden: string[];
+  onBack: () => void;
+  onPlayPause: () => void;
+  onNext: () => void;
+  onPrevious: () => void;
+  onScrubStart: () => void;
+  onScrub: (time: number) => void;
+  onScrubEnd: (time: number) => void;
+  onToggleRemaining: () => void;
+  onPanel: (panel: Panel) => void;
+  onLock: () => void;
+  onRotate: () => void;
+  onLoop: () => void;
+  onShuffle: () => void;
+  onPip: () => void;
+  onBackground: () => void;
+};
+
+const TOP: PlayerButtonId[] = ['playlist', 'speed', 'audio', 'subtitles'];
+const BOTTOM: PlayerButtonId[] = ['lock', 'scale', 'pip', 'background', 'repeat', 'shuffle', 'rotate'];
+
+export function Controls(p: Props) {
+  const insets = useSafeAreaInsets();
+  const icon = 21 * p.size;
+  const shown = (id: PlayerButtonId) => !p.hidden.includes(id);
+
+  const actions: Partial<Record<PlayerButtonId, { run: () => void; dim?: boolean }>> = {
+    playlist: { run: () => p.onPanel('playlist') },
+    speed: { run: () => p.onPanel('speed') },
+    audio: { run: () => p.onPanel('audio') },
+    subtitles: { run: () => p.onPanel('subtitles') },
+    lock: { run: p.onLock },
+    scale: { run: () => p.onPanel('scale') },
+    pip: { run: p.onPip },
+    background: { run: p.onBackground, dim: !p.background },
+    repeat: { run: p.onLoop, dim: p.loop === 'off' },
+    shuffle: { run: p.onShuffle, dim: !p.shuffle },
+    rotate: { run: p.onRotate },
+  };
+
+  const render = (ids: PlayerButtonId[]) =>
+    ids.filter(shown).map((id) => {
+      const { label } = playerButtons.find((b) => b.id === id)!;
+      const action = actions[id]!;
+      return (
+        <View key={id}>
+          <IconButton icon={playerButtons.find((b) => b.id === id)!.icon} label={id === 'repeat' ? `Repeat: ${p.loop}` : label}
+            size={icon} color={action.dim ? '#ffffff73' : '#fff'} onPress={action.run} />
+          {id === 'repeat' && p.loop === 'one' && <Text pointerEvents="none" style={styles.one}>1</Text>}
+        </View>
+      );
+    });
+
+  const skip = (direction: 'previous' | 'next') =>
+    shown(direction) && (
+      <Glass onMedia style={styles.round}>
+        <IconButton
+          icon={direction === 'next' ? 'play-skip-forward' : 'play-skip-back'}
+          label={direction === 'next' ? 'Next' : 'Previous'}
+          size={26 * p.size}
+          color="#fff"
+          disabled={direction === 'next' ? !p.hasNext : !p.hasPrevious}
+          onPress={direction === 'next' ? p.onNext : p.onPrevious}
+        />
+      </Glass>
+    );
+
+  const top = render(TOP);
+  const bottom = render(BOTTOM);
+
+  return (
+    <View style={[StyleSheet.absoluteFill, { opacity: p.opacity }]} pointerEvents="box-none">
+      <View
+        pointerEvents="box-none"
+        style={[styles.top, { top: insets.top + 8, left: insets.left + 12, right: insets.right + 12 }]}>
+        <Glass onMedia style={[styles.pill, styles.titlePill]}>
+          <IconButton icon="chevron-back" label="Back" size={icon} color="#fff" onPress={p.onBack} />
+          <Text numberOfLines={1} style={styles.title}>{p.title}</Text>
+        </Glass>
+        {top.length > 0 && <Glass onMedia style={styles.pill}>{top}</Glass>}
+      </View>
+
+      <View style={[styles.middle, { gap: 24 * p.size }]} pointerEvents="box-none">
+        {skip('previous')}
+        <Glass onMedia style={styles.round}>
+          <IconButton icon={p.playing ? 'pause' : 'play'} label={p.playing ? 'Pause' : 'Play'} size={34 * p.size} color="#fff" onPress={p.onPlayPause} />
+        </Glass>
+        {skip('next')}
+      </View>
+
+      <View
+        pointerEvents="box-none"
+        style={[styles.bottom, { bottom: insets.bottom + 8, left: insets.left + 12, right: insets.right + 12 }]}>
+        <Glass onMedia style={styles.panel}>
+          <View style={styles.timeline}>
+            <Text style={styles.time}>{formatTime(p.time)}</Text>
+            <Slider
+              accessibilityLabel="Seek bar"
+              style={{ flex: 1, height: 36 }}
+              minimumValue={0}
+              maximumValue={Math.max(p.duration, 1)}
+              value={p.time}
+              minimumTrackTintColor="#fff"
+              maximumTrackTintColor="#fff5"
+              thumbTintColor="#fff"
+              onSlidingStart={p.onScrubStart}
+              onValueChange={p.onScrub}
+              onSlidingComplete={p.onScrubEnd}
+            />
+            <Pressable accessibilityLabel="Toggle remaining time" onPress={p.onToggleRemaining} hitSlop={12}>
+              <Text style={styles.time}>{p.showRemaining ? `-${formatTime(p.duration - p.time)}` : formatTime(p.duration)}</Text>
+            </Pressable>
+          </View>
+          {bottom.length > 0 && <View style={styles.actions}>{bottom}</View>}
+        </Glass>
+      </View>
+    </View>
+  );
+}
+
+/** Shown while the controls are locked. */
+export function UnlockButton({ onPress, size }: { onPress: () => void; size: number }) {
+  return (
+    <Glass onMedia style={styles.round}>
+      <IconButton icon="lock-closed" label="Unlock controls" size={24 * size} color="#fff" onPress={onPress} />
+    </Glass>
+  );
+}
+
+/** A non-interactive sample for the settings screen. */
+export function ButtonPreview({ size, opacity, hidden }: { size: number; opacity: number; hidden: string[] }) {
+  const visible = playerButtons.filter((b) => !hidden.includes(b.id));
+  return (
+    <View style={styles.preview} pointerEvents="none">
+      <View style={{ opacity, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12 * size }}>
+        {visible.map((b) => <Icon key={b.id} name={b.icon} size={21 * size} color="#fff" />)}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  top: { position: 'absolute', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'flex-end', gap: 8 },
+  pill: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', borderRadius: radius.lg, paddingHorizontal: 4, maxWidth: '100%' },
+  titlePill: { flexWrap: 'nowrap', flexGrow: 1, flexShrink: 1, flexBasis: 180 },
+  title: { color: '#fff', flex: 1, fontSize: 15, fontWeight: '600', marginRight: 10 },
+  middle: { ...StyleSheet.absoluteFill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  round: { borderRadius: radius.full, padding: 4 },
+  bottom: { position: 'absolute', alignItems: 'center' },
+  panel: { width: '100%', borderRadius: radius.lg, paddingVertical: 4, paddingHorizontal: 6 },
+  timeline: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8 },
+  time: { color: '#fff', fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly' },
+  one: { position: 'absolute', right: 6, bottom: 4, color: '#fff', fontSize: 11, fontWeight: '800' },
+  preview: { minHeight: 90, backgroundColor: '#111', borderRadius: radius.md, padding: 14, justifyContent: 'center' },
+});

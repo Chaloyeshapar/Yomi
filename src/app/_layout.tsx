@@ -1,0 +1,42 @@
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+
+import { useLibrarySync } from '../lib/library';
+import { tidyDownloads } from '../lib/r2-library';
+import { hydrateStores } from '../lib/store';
+import { useColors } from '../theme';
+
+SplashScreen.preventAutoHideAsync();
+
+export const unstable_settings = { initialRouteName: '(tabs)' };
+
+function Navigator() {
+  const colors = useColors();
+  const base = colors.dark ? DarkTheme : DefaultTheme;
+  useLibrarySync();
+  return (
+    <ThemeProvider
+      value={{ ...base, colors: { ...base.colors, background: colors.background, card: colors.background, text: colors.text, primary: colors.primary, border: colors.border } }}>
+      <StatusBar style={colors.dark ? 'light' : 'dark'} />
+      <Stack screenOptions={{ headerShadowVisible: false, headerTintColor: colors.primary, headerTitleStyle: { color: colors.text, fontWeight: '700' } }}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="player" options={{ headerShown: false, animation: 'fade' }} />
+      </Stack>
+    </ThemeProvider>
+  );
+}
+
+export default function RootLayout() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    hydrateStores().finally(() => {
+      tidyDownloads();
+      setReady(true);
+      SplashScreen.hideAsync();
+    });
+  }, []);
+  return <GestureHandlerRootView style={{ flex: 1 }}>{ready ? <Navigator /> : null}</GestureHandlerRootView>;
+}

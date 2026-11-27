@@ -1,0 +1,60 @@
+export type PlayItem = {
+  uri: string;
+  title: string;
+  duration?: number;
+  headers?: Record<string, string>;
+  /** Subtitle file that sits next to a network video. */
+  subtitleUri?: string;
+};
+
+export type Video = PlayItem & {
+  id: string;
+  folder: string;
+  duration: number;
+  width: number;
+  height: number;
+  modified: number;
+};
+
+export type Folder = {
+  path: string;
+  name: string;
+  videos: Video[];
+  duration: number;
+  modified: number;
+};
+
+export type PlaybackState = {
+  position: number;
+  duration: number;
+  lastPlayed: number;
+  speed?: number;
+  audioId?: string;
+  /** 'off', 'external' or an embedded track key. */
+  subtitle?: string;
+  externalSubtitle?: { uri: string; name: string };
+  subtitleDelay?: number;
+};
+
+export type HistoryEntry = PlayItem & { playedAt: number };
+export type Playlist = { id: string; name: string; items: PlayItem[] };
+export type Connection = { id: string; name: string; url: string; username: string };
+export type R2Connection = { id: string; name: string; accountId: string; bucket: string };
+export type R2Download = {
+  id: string;
+  storageId: string;
+  storageName: string;
+  key: string;
+  name: string;
+  uri: string;
+  size: number;
+  downloadedAt: number;
+  galleryAssetId?: string;
+};
+
+export type SortBy = 'title' | 'duration' | 'path' | 'size' | 'date';
+export type ViewMode = 'folders' | 'tree' | 'videos';
+export type ContentScale = 'fit' | 'stretch' | 'crop' | 'original';
+export type LoopMode = 'off' | 'one' | 'all';
+export type OrientationMode = 'auto' | 'video' | 'landscape' | 'portrait';
+export type DoubleTap = 'both' | 'seek' | 'playPause' | 'none';

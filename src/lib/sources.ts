@@ -1,0 +1,15 @@
+/** Turns a saved video address into something the player can open. */
+import { presignR2Url } from './r2';
+import { findDownload, r2Credentials } from './r2-library';
+import { parseR2Uri } from './r2-utils';
+import { headersFor } from './secrets';
+import type { PlayItem } from './types';
+
+export async function resolveSource(item: PlayItem): Promise<{ uri: string; headers?: Record<string, string> }> {
+  const r2 = parseR2Uri(item.uri);
+  // History and playlists don't store passwords, so look them up again.
+  if (!r2) return { uri: item.uri, headers: item.headers ?? (await headersFor(item.uri)) };
+  const download = findDownload(r2.storageId, r2.key);
+  if (download) return { uri: download.uri };
+  return { uri: presignR2Url(await r2Credentials(r2.storageId), r2.key) };
+}

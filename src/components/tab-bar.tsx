@@ -1,0 +1,89 @@
+import { BlurTargetView } from 'expo-blur';
+import { createRef, useSyncExternalStore, type ComponentRef, type ReactNode, type RefObject } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { prefsStore } from '../lib/store';
+import { radius, useColors } from '../theme';
+import { Glass } from './glass';
+import { Icon, type IconName } from './ui';
+
+export const TAB_BAR_HEIGHT = 62;
+
+export type TabInfo = { name: string; title: string; icon: IconName; activeIcon: IconName };
+
+// Each tab's content is the thing the floating bar blurs.
+type Target = RefObject<ComponentRef<typeof View> | null>;
+const targets = new Map<string, Target>();
+const ready = new Set<string>();
+const listeners = new Set<() => void>();
+let version = 0;
+
+function targetFor(name: string) {
+  let ref = targets.get(name);
+  if (!ref) targets.set(name, (ref = createRef<ComponentRef<typeof View>>()));
+  return ref;
+}
+
+export function TabScene({ name, children }: { name: string; children: ReactNode }) {
+  const colors = useColors();
+  return (
+    <BlurTargetView
+      ref={targetFor(name)}
+      style={{ flex: 1, backgroundColor: colors.background }}
+      onLayout={() => {
+        if (ready.has(name)) return;
+        ready.add(name);
+        version++;
+        listeners.forEach((l) => l());
+      }}>
+      {children}
+    </BlurTargetView>
+  );
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+
+export function GlassTabBar({ tabs, current, onSelect }: {
+  tabs: TabInfo[]; current: string; onSelect: (name: string) => void;
+}) {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const { liquidGlass } = prefsStore.use();
+  useSyncExternalStore(subscribe, () => version);
+  // Android 11 and older cannot blur cheaply.
+  const canBlur = liquidGlass && (Platform.OS !== 'android' || Number(Platform.Version) >= 31);
+  const target = canBlur && ready.has(current) ? targetFor(current) : undefined;
+
+  return (
+    <View pointerEvents="box-none" style={[styles.root, { bottom: insets.bottom + 8 }]}>
+      <Glass key={target ? current : 'plain'} blurTarget={target} style={styles.bar}>
+        {tabs.map((tab) => {
+          const active = tab.name === current;
+          const color = active ? colors.primary : colors.muted;
+          return (
+            <Pressable
+              key={tab.name}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={tab.title}
+              onPress={() => onSelect(tab.name)}
+              style={[styles.tab, active && { backgroundColor: colors.fill }]}>
+              <Icon name={active ? tab.activeIcon : tab.icon} color={color} size={22} />
+              <Text numberOfLines={1} style={{ color, fontSize: 10, fontWeight: '600' }}>{tab.title}</Text>
+            </Pressable>
+          );
+        })}
+      </Glass>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { position: 'absolute', left: 0, right: 0, alignItems: 'center', paddingHorizontal: 16 },
+  bar: { flexDirection: 'row', height: TAB_BAR_HEIGHT, width: '100%', maxWidth: 440, borderRadius: radius.full, padding: 4 },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, borderRadius: radius.full },
+});
