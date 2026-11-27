@@ -133,9 +133,9 @@ export function savePlayback(uri: string, patch: Partial<PlaybackState>) {
 export function addToHistory(item: PlayItem) {
   if (prefsStore.get().historyPaused) return;
   // Headers hold credentials, so they never go into plain storage.
-  const { uri, title, duration } = item;
+  const { uri, title, duration, size } = item;
   historyStore.set((list) =>
-    [{ uri, title, duration, playedAt: Date.now() }, ...list.filter((e) => e.uri !== uri)].slice(0, 200),
+    [{ uri, title, duration, size, playedAt: Date.now() }, ...list.filter((e) => e.uri !== uri)].slice(0, 200),
   );
 }
 
