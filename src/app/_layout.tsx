@@ -2,6 +2,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { useLibrarySync } from '../lib/library';
@@ -13,6 +14,10 @@ SplashScreen.preventAutoHideAsync();
 
 export const unstable_settings = { initialRouteName: '(tabs)' };
 
+// Before Android 13 the default screen change is a zooming pop (react-native-screens
+// ships two versions), so those phones get a plain slide instead.
+const screenAnimation = Platform.OS === 'android' && Number(Platform.Version) < 33 ? 'ios_from_right' : 'default';
+
 function Navigator() {
   const colors = useColors();
   const base = colors.dark ? DarkTheme : DefaultTheme;
@@ -21,7 +26,7 @@ function Navigator() {
     <ThemeProvider
       value={{ ...base, colors: { ...base.colors, background: colors.background, card: colors.background, text: colors.text, primary: colors.primary, border: colors.border } }}>
       <StatusBar style={colors.dark ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShadowVisible: false, headerTintColor: colors.primary, headerTitleStyle: { color: colors.text, fontWeight: '700' } }}>
+      <Stack screenOptions={{ animation: screenAnimation, headerShadowVisible: false, headerTintColor: colors.primary, headerTitleStyle: { color: colors.text, fontWeight: '700' } }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="player" options={{ headerShown: false, animation: 'fade' }} />
       </Stack>
