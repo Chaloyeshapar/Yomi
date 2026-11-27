@@ -1,15 +1,15 @@
 {
   "expo": {
     "name": "Yomi",
-    "slug": "yomi",
+    "slug": "yomii",
     "owner": "chaloyeshapers-team",
     "version": "1.2.0",
-    "scheme": "yomi",
+    "scheme": "yomii",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.whyumar.yomi",
+      "bundleIdentifier": "com.chaloyeshapar.yomii",
       "supportsTablet": true,
       "infoPlist": {
         "NSAppTransportSecurity": {
@@ -19,7 +19,7 @@
       }
     },
     "android": {
-      "package": "com.whyumar.yomi",
+      "package": "com.chaloyeshapar.yomii",
       "adaptiveIcon": {
         "backgroundColor": "#2B2F32",
         "foregroundImage": "./assets/images/adaptive-foreground.png",
@@ -108,7 +108,8 @@
         }
       ],
       "expo-secure-store",
-      "expo-sharing"
+      "expo-sharing",
+      "expo-image"
     ],
     "experiments": {
       "typedRoutes": false

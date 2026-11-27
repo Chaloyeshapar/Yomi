@@ -114,7 +114,7 @@ export default function SettingsSection() {
         <Group>
           <Row title="Yomi" subtitle={`Version ${Constants.expoConfig?.version ?? ''}`} />
           <Row chevron icon="heart" iconColor="#FF2D55" title="Made by WhyUmar" onPress={() => Linking.openURL('https://github.com/whyumar')} />
-          <Row chevron icon="code-slash" iconColor="#8E8E93" title="Source code" subtitle="github.com/whyumar/yomi" onPress={() => Linking.openURL('https://github.com/whyumar/yomi')} />
+          <Row chevron icon="code-slash" iconColor="#8E8E93" title="Source code" subtitle="github.com/whyumar/yomi" onPress={() => Linking.openURL('https://github.com/Chaloyeshapar/Yomi')} />
           <Row icon="document-text" title="License" subtitle="GNU GPL v3.0" />
         </Group>
       )}
