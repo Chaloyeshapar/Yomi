@@ -3,12 +3,12 @@ import * as SecureStore from 'expo-secure-store';
 import { useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
 
-import { Button, Field, Group, IconButton, Prompt, Row, Sheet } from '../../components/ui';
+import { Button, Field, Group, IconButton, Prompt, Row, Sheet, Toggle } from '../../components/ui';
 import { formatSize, titleFromUri } from '../../lib/format';
 import { passwordKey, r2AccessKeyKey, r2SecretKeyKey } from '../../lib/secrets';
 import { play } from '../../lib/play';
 import {
-  connectionStore, newId, prefsStore, r2DownloadsStore, r2Store,
+  connectionStore, newId, prefsStore, r2DownloadsStore, r2Store, setPrefs,
 } from '../../lib/store';
 import { testR2Connection, type R2Credentials } from '../../lib/r2';
 import { cancelDownload, removeDownload, removeStorage, useActiveDownloads } from '../../lib/r2-library';
@@ -128,6 +128,7 @@ export default function NetworkScreen() {
   const prefs = prefsStore.use();
   const active = useActiveDownloads();
   const [dialog, setDialog] = useState<'stream' | 'server' | 'r2' | null>(null);
+  const flipR2Thumbnails = () => setPrefs({ r2Thumbnails: !prefs.r2Thumbnails });
 
   const forget = (id: string, name: string) =>
     Alert.alert('Remove server?', name, [
@@ -189,6 +190,17 @@ export default function NetworkScreen() {
             right={<IconButton icon="trash-outline" label={`Remove ${storage.name}`} onPress={() => forgetR2(storage.id, storage.name)} />} />
         ))}
         <Row icon="add" iconColor="#34C759" title="Add R2 storage" onPress={() => setDialog('r2')} />
+      </Group>
+      <Group title="R2 video previews">
+        <Row
+          icon="images-outline"
+          title="Show random video thumbnails"
+          subtitle={prefs.r2Thumbnails
+            ? 'On · Frame previews can use mobile data'
+            : 'Off · Yomi will not fetch video frames for previews'}
+          onPress={flipR2Thumbnails}
+          right={<Toggle value={prefs.r2Thumbnails} onChange={flipR2Thumbnails} label="Show R2 video thumbnails" />}
+        />
       </Group>
       <Group title="Download location">
         <Row icon="images-outline" title="Also show new R2 downloads in Gallery"
