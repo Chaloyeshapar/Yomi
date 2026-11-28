@@ -64,7 +64,9 @@ export const defaultPrefs = {
   longPressSpeed: 2,
   // Network downloads
   r2DownloadsToGallery: false,
-  r2Thumbnails: true,
+  r2Thumbnails: false,
+  // Distinguishes a deliberate opt-in from the old enabled-by-default setting.
+  r2ThumbnailsConfigured: false,
   // Audio and subtitles
   audioLanguage: '',
   subtitleLanguage: '',
@@ -100,8 +102,21 @@ function createStore<T>(key: string, initial: T) {
         const saved = await AsyncStorage.getItem(key);
         if (!saved) return;
         const parsed = JSON.parse(saved);
+        // Existing installs used to have R2 thumbnails enabled by default. Migrate those users
+        // to the new opt-in default once, while preserving a preference they explicitly choose.
+        const migrateR2Thumbnails =
+          key === 'yomi.prefs' &&
+          parsed && typeof parsed === 'object' &&
+          !Object.prototype.hasOwnProperty.call(parsed, 'r2ThumbnailsConfigured');
         // Merge objects so settings added in later versions keep their defaults.
-        value = Array.isArray(initial) ? parsed : ({ ...initial, ...parsed } as T);
+        value = Array.isArray(initial)
+          ? parsed
+          : ({
+              ...initial,
+              ...parsed,
+              ...(migrateR2Thumbnails ? { r2Thumbnails: false, r2ThumbnailsConfigured: false } : {}),
+            } as T);
+        if (migrateR2Thumbnails) AsyncStorage.setItem(key, JSON.stringify(value)).catch(() => {});
         emit();
       } catch {
         // A corrupt entry falls back to the default.
@@ -123,7 +138,12 @@ export const r2DownloadsStore = createStore<R2Download[]>('yomi.r2.downloads', [
 
 export const hydrateStores = () => Promise.all(stores.map((s) => s.hydrate()));
 
-export const setPrefs = (patch: Partial<Prefs>) => prefsStore.set((p) => ({ ...p, ...patch }));
+export const setPrefs = (patch: Partial<Prefs>) =>
+  prefsStore.set((p) => ({
+    ...p,
+    ...patch,
+    ...(Object.prototype.hasOwnProperty.call(patch, 'r2Thumbnails') ? { r2ThumbnailsConfigured: true } : {}),
+  }));
 
 export function savePlayback(uri: string, patch: Partial<PlaybackState>) {
   playbackStore.set((all) => ({
