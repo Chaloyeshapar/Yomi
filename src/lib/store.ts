@@ -96,6 +96,12 @@ function createStore<T>(key: string, initial: T) {
   const store = {
     get,
     set,
+    /** Persist a complete replacement before publishing it to subscribers. */
+    async replace(next: T) {
+      await AsyncStorage.setItem(key, JSON.stringify(next));
+      value = next;
+      emit();
+    },
     use: () => useSyncExternalStore(subscribe, get),
     async hydrate() {
       try {
