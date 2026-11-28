@@ -265,6 +265,15 @@ async function restoreLegacyBackup(input: Record<string, unknown>): Promise<void
 async function restoreFullBackup(input: unknown): Promise<void> {
   if (!isBackupPayload(input)) throw new Error('The backup contents are incomplete or damaged.');
   const data = input.data;
+  if (
+    !isRecord(data.prefs) || !isRecord(data.playback) ||
+    !Array.isArray(data.playlists) || !Array.isArray(data.history) ||
+    !Array.isArray(data.searches) || !Array.isArray(data.connections) ||
+    !Array.isArray(data.r2Connections) || !Array.isArray(data.webdavSecrets) ||
+    !Array.isArray(data.r2Secrets)
+  ) {
+    throw new Error('The backup is missing required app data or connection credentials.');
+  }
   const connections = validConnections(data.connections);
   const r2Connections = validR2Connections(data.r2Connections);
   const webdavSecrets = validSecrets(
