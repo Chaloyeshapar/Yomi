@@ -90,7 +90,9 @@ export default function R2StorageScreen() {
         <FlatList
           data={objects}
           // Fewer off-screen rows means fewer thumbnails fetched ahead.
-          windowSize={5}
+          windowSize={2}
+          initialNumToRender={6}
+          maxToRenderPerBatch={4}
           keyExtractor={(item) => item.key}
           contentContainerStyle={objects.length ? { paddingBottom: 32 } : { flex: 1 }}
           refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} tintColor={colors.primary} />}
