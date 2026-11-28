@@ -157,7 +157,7 @@ export default function SettingsSection() {
           <Row
             icon="cloud-upload"
             title="Back up app data and connections"
-            subtitle="Encrypted settings, playlists, history, R2 keys and WebDAV passwords"
+            subtitle="Encrypted app data and R2/WebDAV credentials. Video files and offline downloads are not copied."
             onPress={createBackup}
           />
           <Row
@@ -200,7 +200,7 @@ export default function SettingsSection() {
         <Sheet visible title="Unlock backup" onClose={() => { if (!restoring) setPendingBackup(null); }}>
           <View style={{ paddingHorizontal: 16, gap: 10 }}>
             <Text style={{ color: colors.muted, fontSize: 14 }}>
-              Enter the 64-character recovery key that was shown when this backup was created. Without it, encrypted credentials cannot be recovered.
+              Enter the 64-character recovery key that was shown when this backup was created. Restore replaces saved settings, playlists, history, resume positions, searches and server connections. Offline video files are not copied; your actual R2 bucket contents remain in Cloudflare.
             </Text>
           </View>
           <Field
