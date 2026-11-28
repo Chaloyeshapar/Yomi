@@ -31,7 +31,7 @@ async function capture(uri: string, size: number): Promise<VideoThumbnail | null
       });
     });
     const at = duration > 0 ? duration * (0.1 + Math.random() * 0.6) : 0;
-    const [frame] = await player.generateThumbnailsAsync(at, { maxWidth: 240, maxHeight: 240 });
+    const [frame] = await player.generateThumbnailsAsync(at, { maxWidth: 176, maxHeight: 104 });
     return frame ?? null;
   } finally {
     player.release();
