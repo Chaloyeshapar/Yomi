@@ -161,7 +161,7 @@ function validSecrets<TRecord extends { id: string }, TSecret extends { id: stri
     const converted = convert(entry);
     return converted ? [converted] : [];
   });
-  const byId = new Map(values.map((entry) => [entry.id, entry]));
+  const byId = new Map<string, TSecret>(values.map((entry) => [entry.id, entry] as const));
   if (byId.size !== records.length || records.some((record) => !byId.has(record.id))) {
     throw new Error('The backup is missing one or more saved connection credentials.');
   }
@@ -169,7 +169,7 @@ function validSecrets<TRecord extends { id: string }, TSecret extends { id: stri
 }
 
 function isBackupPayload(input: unknown): input is Record<string, unknown> {
-  return isRecord(input) && isRecord(input.data);
+  return isRecord(input) && input.app === 'yomi' && isRecord(input.data);
 }
 
 async function createPayload(): Promise<BackupPayload> {
