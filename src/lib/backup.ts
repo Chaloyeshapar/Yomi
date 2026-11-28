@@ -156,7 +156,7 @@ function validSecrets<TRecord extends { id: string }, TSecret extends { id: stri
   convert: (entry: Record<string, unknown>) => TSecret | null,
 ): TSecret[] {
   if (!Array.isArray(input)) throw new Error('The backup is missing connection credentials.');
-  const values = input.flatMap((entry): T[] => {
+  const values = input.flatMap((entry): TSecret[] => {
     if (!isRecord(entry)) return [];
     const converted = convert(entry);
     return converted ? [converted] : [];
@@ -213,7 +213,7 @@ export async function exportBackup(): Promise<string> {
   const payload = await createPayload();
   const key = await AESEncryptionKey.generate();
   const recoveryKey = await key.encoded('hex');
-  const sealed = await aesEncryptAsync(toBase64Utf8(JSON.stringify(payload)), key);
+  const sealed = await aesEncryptAsync(toBase64Utf8(JSON.stringify({ app: 'yomi', data: payload })), key);
   const encryptedPayload = await sealed.combined('base64');
   const backup: EncryptedBackup = {
     app: 'yomi',
