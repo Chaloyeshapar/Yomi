@@ -168,7 +168,9 @@ function validSecrets<TRecord extends { id: string }, TSecret extends { id: stri
   return records.map((record) => byId.get(record.id)!);
 }
 
-function isBackupPayload(input: unknown): input is Record<string, unknown> {
+type BackupPayloadEnvelope = { app: 'yomi'; data: Record<string, unknown> };
+
+function isBackupPayload(input: unknown): input is BackupPayloadEnvelope {
   return isRecord(input) && input.app === 'yomi' && isRecord(input.data);
 }
 
