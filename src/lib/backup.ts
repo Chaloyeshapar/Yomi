@@ -225,7 +225,7 @@ export async function exportBackup(): Promise<string> {
 
   const file = new File(Paths.cache, 'yomi-backup.json');
   file.create({ overwrite: true });
-  file.write(JSON.stringify(backup, null, 2));
+  await file.write(JSON.stringify(backup, null, 2));
   await Sharing.shareAsync(file.uri, { mimeType: 'application/json' });
   return recoveryKey;
 }
