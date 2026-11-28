@@ -2,6 +2,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, RefreshControl, View } from 'react-native';
 
+import { R2Thumbnail } from '../../components/r2-thumbnail';
 import { Button, Empty, IconButton, Prompt, Row } from '../../components/ui';
 import { formatSize } from '../../lib/format';
 import { play } from '../../lib/play';
@@ -88,6 +89,8 @@ export default function R2StorageScreen() {
       ) : (
         <FlatList
           data={objects}
+          // Fewer off-screen rows means fewer thumbnails fetched ahead.
+          windowSize={5}
           keyExtractor={(item) => item.key}
           contentContainerStyle={objects.length ? { paddingBottom: 32 } : { flex: 1 }}
           refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} tintColor={colors.primary} />}
@@ -104,8 +107,7 @@ export default function R2StorageScreen() {
             const locked = !!busy || !!running;
             return (
               <Row
-                icon={saved ? 'checkmark' : 'film'}
-                iconColor={saved ? colors.success : undefined}
+                left={<R2Thumbnail storageId={storage.id} object={item} saved={saved} />}
                 title={baseName(item.key)}
                 subtitle={item.key.includes('/') ? `${status} · ${item.key.slice(0, item.key.lastIndexOf('/'))}` : status}
                 onPress={() => playFrom(index)}

@@ -26,6 +26,8 @@ type Props = {
   /** Multiplier for button size; the layout wraps to fit. */
   size: number;
   opacity: number;
+  /** Darkness of the black background behind the icons. */
+  backdrop: number;
   hidden: string[];
   onBack: () => void;
   onPlayPause: () => void;
@@ -81,7 +83,7 @@ export function Controls(p: Props) {
 
   const skip = (direction: 'previous' | 'next') =>
     shown(direction) && (
-      <Glass onMedia style={styles.round}>
+      <Glass onMedia backdrop={p.backdrop} style={styles.round}>
         <IconButton
           icon={direction === 'next' ? 'play-skip-forward' : 'play-skip-back'}
           label={direction === 'next' ? 'Next' : 'Previous'}
@@ -101,16 +103,16 @@ export function Controls(p: Props) {
       <View
         pointerEvents="box-none"
         style={[styles.top, { top: insets.top + 8, left: insets.left + 12, right: insets.right + 12 }]}>
-        <Glass onMedia style={[styles.pill, styles.titlePill]}>
+        <Glass onMedia backdrop={p.backdrop} style={[styles.pill, styles.titlePill]}>
           <IconButton icon="chevron-back" label="Back" size={icon} color="#fff" onPress={p.onBack} />
           <Text numberOfLines={1} style={styles.title}>{p.title}</Text>
         </Glass>
-        {top.length > 0 && <Glass onMedia style={styles.pill}>{top}</Glass>}
+        {top.length > 0 && <Glass onMedia backdrop={p.backdrop} style={styles.pill}>{top}</Glass>}
       </View>
 
       <View style={[styles.middle, { gap: 24 * p.size }]} pointerEvents="box-none">
         {skip('previous')}
-        <Glass onMedia style={styles.round}>
+        <Glass onMedia backdrop={p.backdrop} style={styles.round}>
           <IconButton icon={p.playing ? 'pause' : 'play'} label={p.playing ? 'Pause' : 'Play'} size={34 * p.size} color="#fff" onPress={p.onPlayPause} />
         </Glass>
         {skip('next')}
@@ -119,7 +121,7 @@ export function Controls(p: Props) {
       <View
         pointerEvents="box-none"
         style={[styles.bottom, { bottom: insets.bottom + 8, left: insets.left + 12, right: insets.right + 12 }]}>
-        <Glass onMedia style={styles.panel}>
+        <Glass onMedia backdrop={p.backdrop} style={styles.panel}>
           <View style={styles.timeline}>
             <Text style={styles.time}>{formatTime(p.time)}</Text>
             <Slider
@@ -147,21 +149,25 @@ export function Controls(p: Props) {
 }
 
 /** Shown while the controls are locked. */
-export function UnlockButton({ onPress, size }: { onPress: () => void; size: number }) {
+export function UnlockButton({ onPress, size, backdrop }: { onPress: () => void; size: number; backdrop: number }) {
   return (
-    <Glass onMedia style={styles.round}>
+    <Glass onMedia backdrop={backdrop} style={styles.round}>
       <IconButton icon="lock-closed" label="Unlock controls" size={24 * size} color="#fff" onPress={onPress} />
     </Glass>
   );
 }
 
 /** A non-interactive sample for the settings screen. */
-export function ButtonPreview({ size, opacity, hidden }: { size: number; opacity: number; hidden: string[] }) {
+export function ButtonPreview({ size, opacity, backdrop, hidden }: { size: number; opacity: number; backdrop: number; hidden: string[] }) {
   const visible = playerButtons.filter((b) => !hidden.includes(b.id));
   return (
     <View style={styles.preview} pointerEvents="none">
-      <View style={{ opacity, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12 * size }}>
-        {visible.map((b) => <Icon key={b.id} name={b.icon} size={21 * size} color="#fff" />)}
+      <View style={{ opacity }}>
+        <Glass onMedia backdrop={backdrop} style={[styles.panel, { padding: 12 }]}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12 * size }}>
+            {visible.map((b) => <Icon key={b.id} name={b.icon} size={21 * size} color="#fff" />)}
+          </View>
+        </Glass>
       </View>
     </View>
   );
@@ -180,5 +186,5 @@ const styles = StyleSheet.create({
   time: { color: '#fff', fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly' },
   one: { position: 'absolute', right: 6, bottom: 4, color: '#fff', fontSize: 11, fontWeight: '800' },
-  preview: { minHeight: 90, backgroundColor: '#111', borderRadius: radius.md, padding: 14, justifyContent: 'center' },
+  preview: { minHeight: 90, backgroundColor: '#6E7681', borderRadius: radius.md, padding: 14, justifyContent: 'center' },
 });

@@ -471,6 +471,7 @@ export function PlayerScreen() {
             hasPrevious={previous !== null}
             size={prefs.controlSize}
             opacity={prefs.controlOpacity}
+            backdrop={prefs.controlBackground}
             hidden={prefs.hiddenButtons}
             onBack={leave}
             onPlayPause={togglePlay}
@@ -505,7 +506,7 @@ export function PlayerScreen() {
       {locked && visible && (
         <View style={styles.unlock} pointerEvents="box-none">
           <View style={{ opacity: prefs.controlOpacity }}>
-            <UnlockButton size={prefs.controlSize} onPress={() => setLocked(false)} />
+            <UnlockButton size={prefs.controlSize} backdrop={prefs.controlBackground} onPress={() => setLocked(false)} />
           </View>
         </View>
       )}

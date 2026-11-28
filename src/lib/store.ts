@@ -16,6 +16,7 @@ export const defaultPrefs = {
   // Player buttons
   controlSize: 1,
   controlOpacity: 1,
+  controlBackground: 0.55,
   hiddenButtons: [] as string[],
   // Media library
   viewMode: 'folders' as ViewMode,
@@ -59,10 +60,11 @@ export const defaultPrefs = {
   panGesture: false,
   doubleTap: 'both' as DoubleTap,
   seekIncrement: 10,
-  longPress: false,
+  holdToSpeed: true,
   longPressSpeed: 2,
   // Network downloads
   r2DownloadsToGallery: false,
+  r2Thumbnails: true,
   // Audio and subtitles
   audioLanguage: '',
   subtitleLanguage: '',

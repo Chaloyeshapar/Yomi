@@ -90,6 +90,8 @@ export function GestureLayer(props: Props) {
       if (d.mode === 'ignored' || d.mode === 'move') return;
 
       if (d.mode === 'undecided') {
+        // The first update can report no movement at all, which would read as a vertical swipe.
+        if (Math.max(Math.abs(e.translationX), Math.abs(e.translationY)) < 4) return;
         const horizontal = Math.abs(e.translationX) > Math.abs(e.translationY);
         const left = e.x < size.current.width / 2;
         if (horizontal) {
@@ -178,7 +180,7 @@ export function GestureLayer(props: Props) {
   const longPress = useLongPressGesture({
     runOnJS: true,
     minDuration: 500,
-    enabled: !locked && prefs.longPress,
+    enabled: !locked && prefs.holdToSpeed,
     onActivate: () => {
       if (!props.isPlaying()) return;
       boosting.current = true;

@@ -57,6 +57,7 @@ export const sections: Record<string, { title: string; summary: string; icon: Ic
     settings: [
       slider('controlSize', 'Button size', 0.8, 1.5, 0.05, '×'),
       slider('controlOpacity', 'Button opacity', 0.3, 1, 0.05),
+      slider('controlBackground', 'Background behind icons', 0, 1, 0.05),
     ],
   },
   gestures: {
@@ -72,8 +73,8 @@ export const sections: Record<string, { title: string; summary: string; icon: Ic
       toggle('panGesture', 'Move zoomed video with two fingers'),
       choice('doubleTap', 'Double tap', [['both', 'Seek and play/pause'], ['seek', 'Seek only'], ['playPause', 'Play/pause only'], ['none', 'Off']]),
       slider('seekIncrement', 'Seek step', 5, 60, 5, ' s'),
-      toggle('longPress', 'Long press to speed up'),
-      slider('longPressSpeed', 'Long press speed', 1.25, 4, 0.25, '×'),
+      toggle('holdToSpeed', 'Hold to speed up'),
+      slider('longPressSpeed', 'Hold speed', 1.25, 4, 0.25, '×'),
     ],
   },
   audio: {
@@ -93,6 +94,7 @@ export const sections: Record<string, { title: string; summary: string; icon: Ic
   network: {
     title: 'Network & downloads', summary: 'Cloud storage and offline downloads', icon: 'cloud', color: '#007AFF',
     settings: [
+      toggle('r2Thumbnails', 'Show video thumbnails', 'A frame from each video in your R2 buckets. Uses some mobile data.'),
       toggle('r2DownloadsToGallery', 'Also add new downloads to device Gallery', 'New downloads are always kept inside Yomi for offline playback. Turn this on to also save a copy to the system gallery.'),
     ],
   },

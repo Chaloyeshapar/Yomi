@@ -26,14 +26,14 @@ Yomi combines an on-device video library and a gesture-driven player with playli
 - Swipe to seek and adjust brightness or volume.
 - Double-tap playback controls.
 - Pinch to zoom and pan.
-- Long-press to temporarily increase playback speed.
-- Customize player button size, opacity, and visibility.
+- Press and hold to temporarily increase playback speed to 2×; the speed is adjustable.
+- Customize player button size, opacity, background darkness, and visibility.
 
 ### Playlists, network, and cloud
 - Create playlists and keep watch history.
 - Play a video from a URL.
 - Browse and stream from WebDAV servers.
-- Connect Cloudflare R2 buckets to list, stream, download, rename, and delete videos.
+- Connect Cloudflare R2 buckets to list, stream, download, rename, and delete videos, with optional video thumbnails.
 - Track and cancel R2 downloads, play downloaded videos offline, and optionally copy downloads to the device gallery.
 - Open videos shared from other apps.
 

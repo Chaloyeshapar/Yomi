@@ -65,7 +65,7 @@ export default function SettingsSection() {
       <Stack.Screen options={{ title: info.title }} />
       {section === 'buttons' && (
         <View style={{ padding: 16, paddingBottom: 0 }}>
-          <ButtonPreview size={prefs.controlSize} opacity={prefs.controlOpacity} hidden={prefs.hiddenButtons} />
+          <ButtonPreview size={prefs.controlSize} opacity={prefs.controlOpacity} backdrop={prefs.controlBackground} hidden={prefs.hiddenButtons} />
         </View>
       )}
 
