@@ -4,8 +4,8 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Linking, ScrollView, Text, View } from 'react-native';
 
-import { Group, Icon, Row, Sheet, Toggle } from '../../components/ui';
-import { exportBackup, importBackup } from '../../lib/backup';
+import { Button, Field, Group, Icon, Row, Sheet, Toggle } from '../../components/ui';
+import { exportBackup, isEncryptedBackup, pickBackup, restoreBackup } from '../../lib/backup';
 import { playerButtons } from '../../lib/player-buttons';
 import { useLibrary, groupFolders } from '../../lib/library';
 import { sections, type Setting } from '../../lib/settings-schema';
@@ -47,6 +47,10 @@ export default function SettingsSection() {
   const prefs = prefsStore.use();
   const { allVideos } = useLibrary();
   const [choosing, setChoosing] = useState<Extract<Setting, { type: 'choice' }> | null>(null);
+  const [backupKey, setBackupKey] = useState('');
+  const [pendingBackup, setPendingBackup] = useState<unknown | null>(null);
+  const [recoveryKey, setRecoveryKey] = useState('');
+  const [restoring, setRestoring] = useState(false);
   const info = sections[section];
   if (!info) return null;
 
@@ -55,10 +59,58 @@ export default function SettingsSection() {
       { text: 'Cancel', style: 'cancel' },
       { text: 'Reset', style: 'destructive', onPress: () => prefsStore.set(defaultPrefs) },
     ]);
-  const restore = () =>
-    importBackup()
-      .then((done) => done && Alert.alert('Restored'))
-      .catch((e) => Alert.alert('Could not restore', e.message));
+  const createBackup = () =>
+    exportBackup()
+      .then(setBackupKey)
+      .catch((error) => Alert.alert('Could not back up', error instanceof Error ? error.message : String(error)));
+
+  const restoreLegacy = (backup: unknown) =>
+    Alert.alert(
+      'Restore older backup?',
+      'This older backup contains settings and playlists only. Existing server connections and credentials will be kept.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Restore',
+          style: 'destructive',
+          onPress: () => void restoreBackup(backup)
+            .then(() => Alert.alert('Restored', 'Settings and playlists have been restored.'))
+            .catch((error) => Alert.alert('Could not restore', error instanceof Error ? error.message : String(error))),
+        },
+      ],
+    );
+
+  const chooseBackup = async () => {
+    try {
+      const backup = await pickBackup();
+      if (!backup) return;
+      if (isEncryptedBackup(backup)) {
+        setRecoveryKey('');
+        setPendingBackup(backup);
+      } else if (typeof backup === 'object' && backup !== null && !('version' in backup)) {
+        restoreLegacy(backup);
+      } else {
+        throw new Error('This Yomi backup format is not supported.');
+      }
+    } catch (error) {
+      Alert.alert('Could not open backup', error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const unlockAndRestore = async () => {
+    if (!pendingBackup || restoring) return;
+    setRestoring(true);
+    try {
+      await restoreBackup(pendingBackup, recoveryKey);
+      setPendingBackup(null);
+      setRecoveryKey('');
+      Alert.alert('Restored successfully', 'Your settings, playlists, watch history, playback positions, search history, server connections, and saved credentials have been restored.');
+    } catch (error) {
+      Alert.alert('Could not restore', error instanceof Error ? error.message : String(error));
+    } finally {
+      setRestoring(false);
+    }
+  };
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
@@ -102,8 +154,19 @@ export default function SettingsSection() {
 
       {section === 'general' && (
         <Group>
-          <Row icon="cloud-upload" title="Back up settings and playlists" onPress={() => exportBackup().catch((e) => Alert.alert('Could not back up', e.message))} />
-          <Row icon="cloud-download" iconColor="#34C759" title="Restore from backup" onPress={restore} />
+          <Row
+            icon="cloud-upload"
+            title="Back up app data and connections"
+            subtitle="Encrypted settings, playlists, history, R2 keys and WebDAV passwords"
+            onPress={createBackup}
+          />
+          <Row
+            icon="cloud-download"
+            iconColor="#34C759"
+            title="Restore from backup"
+            subtitle="Restore saved connections and credentials using the recovery key"
+            onPress={chooseBackup}
+          />
           <Row icon="refresh" iconColor="#FF9F0A" title="Forget resume positions" onPress={() => { playbackStore.set({}); Alert.alert('Resume positions cleared'); }} />
           <Row icon="search" iconColor="#8E8E93" title="Clear search history" onPress={() => { searchStore.set([]); Alert.alert('Search history cleared'); }} />
           <Row icon="refresh-circle" iconColor="#FF3B30" title="Reset settings" onPress={reset} />
@@ -117,6 +180,43 @@ export default function SettingsSection() {
           <Row chevron icon="code-slash" iconColor="#8E8E93" title="Source code" subtitle="github.com/whyumar/yomi" onPress={() => Linking.openURL('https://github.com/Chaloyeshapar/Yomi')} />
           <Row icon="document-text" title="License" subtitle="GNU GPL v3.0" />
         </Group>
+      )}
+
+      {backupKey !== '' && (
+        <Sheet visible title="Save your recovery key" onClose={() => setBackupKey('')}>
+          <View style={{ paddingHorizontal: 16, gap: 10 }}>
+            <Text style={{ color: colors.text, fontSize: 14 }}>
+              Save this key somewhere safe, such as a password manager. You will need it to restore this backup on any phone. The key is not stored inside the backup file.
+            </Text>
+            <Text selectable style={{ color: colors.text, fontSize: 16, fontWeight: '700', letterSpacing: 1 }}>
+              {backupKey}
+            </Text>
+            <Button label="Done" onPress={() => setBackupKey('')} />
+          </View>
+        </Sheet>
+      )}
+
+      {pendingBackup !== null && (
+        <Sheet visible title="Unlock backup" onClose={() => { if (!restoring) setPendingBackup(null); }}>
+          <View style={{ paddingHorizontal: 16, gap: 10 }}>
+            <Text style={{ color: colors.muted, fontSize: 14 }}>
+              Enter the 64-character recovery key that was shown when this backup was created. Without it, encrypted credentials cannot be recovered.
+            </Text>
+          </View>
+          <Field
+            label="Backup recovery key"
+            value={recoveryKey}
+            onChangeText={setRecoveryKey}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="off"
+            editable={!restoring}
+          />
+          <View style={{ padding: 16, flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
+            <Button label="Cancel" quiet onPress={() => { if (!restoring) setPendingBackup(null); }} />
+            <Button label={restoring ? 'Restoring…' : 'Restore'} onPress={() => void unlockAndRestore()} />
+          </View>
+        </Sheet>
       )}
 
       {choosing && (
