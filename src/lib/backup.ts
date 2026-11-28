@@ -150,11 +150,11 @@ function validR2Connections(input: unknown): R2Connection[] {
   });
 }
 
-function validSecrets<T extends { id: string }>(
+function validSecrets<TRecord extends { id: string }, TSecret extends { id: string }>(
   input: unknown,
-  records: T[],
-  convert: (entry: Record<string, unknown>) => T | null,
-): T[] {
+  records: TRecord[],
+  convert: (entry: Record<string, unknown>) => TSecret | null,
+): TSecret[] {
   if (!Array.isArray(input)) throw new Error('The backup is missing connection credentials.');
   const values = input.flatMap((entry): T[] => {
     if (!isRecord(entry)) return [];
@@ -318,25 +318,25 @@ async function restoreFullBackup(input: unknown): Promise<void> {
     oldSecrets.set(secretKey, await SecureStore.getItemAsync(secretKey));
   }
 
-  const stores = [
-    { replace: (value: typeof next.prefs) => prefsStore.replace(value), before: previous.prefs, after: next.prefs },
-    { replace: (value: typeof next.playlists) => playlistStore.replace(value), before: previous.playlists, after: next.playlists },
-    { replace: (value: typeof next.playback) => playbackStore.replace(value), before: previous.playback, after: next.playback },
-    { replace: (value: typeof next.history) => historyStore.replace(value), before: previous.history, after: next.history },
-    { replace: (value: typeof next.searches) => searchStore.replace(value), before: previous.searches, after: next.searches },
-    { replace: (value: typeof next.connections) => connectionStore.replace(value), before: previous.connections, after: next.connections },
-    { replace: (value: typeof next.r2Connections) => r2Store.replace(value), before: previous.r2Connections, after: next.r2Connections },
+  const operations = [
+    { apply: () => prefsStore.replace(next.prefs), rollback: () => prefsStore.replace(previous.prefs) },
+    { apply: () => playlistStore.replace(next.playlists), rollback: () => playlistStore.replace(previous.playlists) },
+    { apply: () => playbackStore.replace(next.playback), rollback: () => playbackStore.replace(previous.playback) },
+    { apply: () => historyStore.replace(next.history), rollback: () => historyStore.replace(previous.history) },
+    { apply: () => searchStore.replace(next.searches), rollback: () => searchStore.replace(previous.searches) },
+    { apply: () => connectionStore.replace(next.connections), rollback: () => connectionStore.replace(previous.connections) },
+    { apply: () => r2Store.replace(next.r2Connections), rollback: () => r2Store.replace(previous.r2Connections) },
   ];
-  const persisted: typeof stores[number][] = [];
+  const persisted: typeof operations[number][] = [];
 
   try {
     for (const [secretKey, secretValue] of newSecrets) await SecureStore.setItemAsync(secretKey, secretValue);
-    for (const store of stores) {
-      await store.replace(store.after);
-      persisted.push(store);
+    for (const operation of operations) {
+      await operation.apply();
+      persisted.push(operation);
     }
   } catch (error) {
-    for (const store of persisted.reverse()) await store.replace(store.before).catch(() => {});
+    for (const operation of persisted.reverse()) await operation.rollback().catch(() => {});
     for (const [secretKey, previousValue] of oldSecrets) {
       if (previousValue === null) await SecureStore.deleteItemAsync(secretKey).catch(() => {});
       else await SecureStore.setItemAsync(secretKey, previousValue).catch(() => {});
