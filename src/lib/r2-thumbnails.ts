@@ -12,28 +12,49 @@ const waiting = new Map<string, Set<(value: VideoThumbnail | null) => void>>();
 const queue: { id: string; uri: string; size: number }[] = [];
 let busy = false;
 
-/** Takes a frame at a random moment. */
+const THUMBNAIL_TIMEOUT_MS = 15_000;
+
+/** Bounds a native operation so a stalled server cannot keep a player alive indefinitely. */
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), timeoutMs);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+/** Takes one small frame at a random moment, then always releases native resources. */
 async function capture(uri: string, size: number): Promise<VideoThumbnail | null> {
   const source = await resolveSource({ uri, title: '', size });
   const player = createVideoPlayer(source);
+  const listeners: { remove: () => void }[] = [];
+
   try {
-    // Only a frame is wanted, so do not buffer ahead.
-    player.bufferOptions = { preferredForwardBufferDuration: 1, minBufferForPlayback: 0.5 };
-    const duration = await new Promise<number>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('timeout')), 20_000);
-      const done = (action: () => void) => {
-        clearTimeout(timer);
-        action();
-      };
-      player.addListener('sourceLoad', ({ duration: length }) => done(() => resolve(length)));
-      player.addListener('statusChange', ({ status }) => {
-        if (status === 'error') done(() => reject(new Error('unplayable')));
-      });
-    });
+    const duration = await withTimeout(
+      new Promise<number>((resolve, reject) => {
+        listeners.push(player.addListener('sourceLoad', ({ duration: length }) => resolve(length)));
+        listeners.push(player.addListener('statusChange', ({ status }) => {
+          if (status === 'error') reject(new Error('unplayable'));
+        }));
+      }),
+      THUMBNAIL_TIMEOUT_MS,
+    );
     const at = duration > 0 ? duration * (0.1 + Math.random() * 0.6) : 0;
-    const [frame] = await player.generateThumbnailsAsync(at, { maxWidth: 176, maxHeight: 104 });
+    const [frame] = await withTimeout(
+      player.generateThumbnailsAsync(at, { maxWidth: 176, maxHeight: 104 }),
+      THUMBNAIL_TIMEOUT_MS,
+    );
     return frame ?? null;
   } finally {
+    listeners.forEach((listener) => listener.remove());
     player.release();
   }
 }
@@ -45,11 +66,8 @@ async function work() {
   for (let job = queue.pop(); job; job = queue.pop()) {
     let frame: VideoThumbnail | null = null;
     try {
-      // A hung server must not stall every later thumbnail.
-      frame = await Promise.race([
-        capture(job.uri, job.size),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 40_000)),
-      ]);
+      // capture has bounded load and extraction waits and releases its player on timeout.
+      frame = await capture(job.uri, job.size);
     } catch {
       // The film icon stays.
     }
