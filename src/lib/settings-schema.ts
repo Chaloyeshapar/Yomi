@@ -94,7 +94,7 @@ export const sections: Record<string, { title: string; summary: string; icon: Ic
   network: {
     title: 'Network & downloads', summary: 'Cloud storage and offline downloads', icon: 'cloud', color: '#007AFF',
     settings: [
-      toggle('r2Thumbnails', 'Show video thumbnails', 'A frame from each video in your R2 buckets. Uses some mobile data.'),
+      toggle('r2Thumbnails', 'Show R2 video thumbnails', 'Generate a random frame for visible videos. This can use mobile data; turn it off to stop thumbnail requests.'),
       toggle('r2DownloadsToGallery', 'Also add new downloads to device Gallery', 'New downloads are always kept inside Yomi for offline playback. Turn this on to also save a copy to the system gallery.'),
     ],
   },
