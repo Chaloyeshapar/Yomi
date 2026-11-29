@@ -159,8 +159,8 @@ async function capture({ id, storageId, object }: Job): Promise<string> {
     try {
       await saveFrame(download?.uri ?? sample.uri, target);
     } catch (error) {
-      // The pieces arrived but hold no readable frame; fetching them again would not help.
-      markerFor(id).create({ overwrite: true });
+      // A decoder timeout can be temporary; only cache other frame/format failures permanently.
+      if (!(error instanceof Error && error.message === 'timeout')) markerFor(id).create({ overwrite: true });
       throw error;
     }
     return target.uri;
