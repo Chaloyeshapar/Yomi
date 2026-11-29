@@ -30,6 +30,7 @@ const queue: Job[] = [];
 const queued = new Set<string>();
 const running = new Set<string>();
 let busy = false;
+let paused = false;
 
 const folder = () => new Directory(Paths.cache, 'r2-thumbnails');
 const fileName = (id: string) => sha256Hex(id).slice(0, 32);
@@ -169,10 +170,11 @@ async function capture({ id, storageId, object }: Job): Promise<string> {
 }
 
 async function work() {
-  if (busy) return;
+  if (busy || paused) return;
   busy = true;
-  // Newest request first: those rows are the ones on screen now.
-  for (let job = queue.pop(); job; job = queue.pop()) {
+  // Newest request first: those rows are the ones on screen now. Stop between jobs when
+  // the list is hidden so thumbnail work does not compete with video playback.
+  for (let job = queue.pop(); job; job = paused ? undefined : queue.pop()) {
     queued.delete(job.id);
     running.add(job.id);
     let picture: string | null = null;
@@ -204,7 +206,8 @@ export function useR2Thumbnail(storageId: string, object: R2ListedObject, enable
   const [result, setResult] = useState<{ id: string; picture: string | null }>();
 
   useEffect(() => {
-    if (!enabled || !load || saved(id) !== undefined) return;
+    paused = !enabled || !load;
+    if (paused || saved(id) !== undefined) return;
     const notify = (picture: string | null) => setResult({ id, picture });
     let listeners = waiting.get(id);
     if (!listeners) {
