@@ -28,6 +28,10 @@ export const sections: Record<string, { title: string; summary: string; icon: Ic
       toggle('amoled', 'High contrast dark theme', 'Pure black background'),
     ],
   },
+  layout: {
+    title: 'List or grid view', summary: 'Choose for each screen', icon: 'grid', color: '#30B0C7',
+    settings: [],
+  },
   library: {
     title: 'Media library', summary: 'Last played, new videos, hidden folders', icon: 'film', color: '#AF52DE',
     settings: [
@@ -94,7 +98,7 @@ export const sections: Record<string, { title: string; summary: string; icon: Ic
   network: {
     title: 'Network & downloads', summary: 'Cloud storage and offline downloads', icon: 'cloud', color: '#007AFF',
     settings: [
-      toggle('r2Thumbnails', 'Show R2 video thumbnails', 'Generate a random frame for visible videos. This can use mobile data; turn it off to stop thumbnail requests.'),
+      toggle('r2Thumbnails', 'Show R2 video thumbnails', 'Reads the first frame of videos on screen, once, and keeps a tiny copy on this phone. Turn off to use no data for pictures.'),
       toggle('r2DownloadsToGallery', 'Also add new downloads to device Gallery', 'New downloads are always kept inside Yomi for offline playback. Turn this on to also save a copy to the system gallery.'),
     ],
   },

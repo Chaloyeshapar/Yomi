@@ -132,3 +132,16 @@ export function hmacSha256Hex(key: Uint8Array, message: string): string {
 export function utf8Bytes(value: string): Uint8Array {
   return utf8(value);
 }
+
+/** PBKDF2-HMAC-SHA256 for one 32-byte key. It pauses regularly so the screen stays responsive. */
+export async function pbkdf2Sha256(password: string, salt: Uint8Array, iterations: number): Promise<Uint8Array> {
+  const key = utf8(password);
+  let block = hmacSha256(key, concatenate(salt, Uint8Array.of(0, 0, 0, 1)));
+  const output = block.slice();
+  for (let i = 1; i < iterations; i++) {
+    block = hmacSha256(key, block);
+    for (let j = 0; j < output.length; j++) output[j] ^= block[j];
+    if (i % 500 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  return output;
+}

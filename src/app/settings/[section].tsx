@@ -4,10 +4,12 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Linking, ScrollView, Text, View } from 'react-native';
 
-import { Button, Field, Group, Icon, Row, Sheet, Toggle } from '../../components/ui';
-import { exportBackup, isEncryptedBackup, pickBackup, restoreBackup } from '../../lib/backup';
+import { Button, Chip, Field, Group, Icon, Row, Sheet, Toggle } from '../../components/ui';
+import { exportBackup, isEncryptedBackup, isPlainBackup, pickBackup, restoreBackup } from '../../lib/backup';
+import { layoutAreas, layoutOf, setAllLayouts, setLayout, type Layout } from '../../lib/layout';
 import { playerButtons } from '../../lib/player-buttons';
 import { useLibrary, groupFolders } from '../../lib/library';
+import { clearR2Thumbnails } from '../../lib/r2-thumbnails';
 import { sections, type Setting } from '../../lib/settings-schema';
 import { defaultPrefs, playbackStore, prefsStore, searchStore, setPrefs } from '../../lib/store';
 import { ButtonPreview } from '../../player/Controls';
@@ -41,13 +43,21 @@ function SliderRow({ setting }: { setting: Extract<Setting, { type: 'slider' }> 
   );
 }
 
+function LayoutChips({ value, onChange }: { value: Layout | null; onChange: (layout: Layout) => void }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: 8 }}>
+      <Chip label="List" active={value === 'list'} onPress={() => onChange('list')} />
+      <Chip label="Grid" active={value === 'grid'} onPress={() => onChange('grid')} />
+    </View>
+  );
+}
+
 export default function SettingsSection() {
   const { section = '' } = useLocalSearchParams<{ section: string }>();
   const colors = useColors();
   const prefs = prefsStore.use();
   const { allVideos } = useLibrary();
   const [choosing, setChoosing] = useState<Extract<Setting, { type: 'choice' }> | null>(null);
-  const [backupKey, setBackupKey] = useState('');
   const [pendingBackup, setPendingBackup] = useState<unknown | null>(null);
   const [recoveryKey, setRecoveryKey] = useState('');
   const [restoring, setRestoring] = useState(false);
@@ -60,9 +70,29 @@ export default function SettingsSection() {
       { text: 'Reset', style: 'destructive', onPress: () => prefsStore.set(defaultPrefs) },
     ]);
   const createBackup = () =>
-    exportBackup()
-      .then(setBackupKey)
-      .catch((error) => Alert.alert('Could not back up', error instanceof Error ? error.message : String(error)));
+    Alert.alert('Back up without a key?', 'The file holds your server and R2 passwords as readable text. Keep it somewhere only you can open.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Back up',
+        onPress: () => void exportBackup().catch((error) => Alert.alert('Could not back up', error instanceof Error ? error.message : String(error))),
+      },
+    ]);
+
+  const restorePlain = (backup: unknown) =>
+    Alert.alert(
+      'Restore backup?',
+      'This replaces saved settings, playlists, history, resume positions, searches and server connections.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Restore',
+          style: 'destructive',
+          onPress: () => void restoreBackup(backup)
+            .then(() => Alert.alert('Restored', 'Your app data and connections have been restored.'))
+            .catch((error) => Alert.alert('Could not restore', error instanceof Error ? error.message : String(error))),
+        },
+      ],
+    );
 
   const restoreLegacy = (backup: unknown) =>
     Alert.alert(
@@ -84,7 +114,9 @@ export default function SettingsSection() {
     try {
       const backup = await pickBackup();
       if (!backup) return;
-      if (isEncryptedBackup(backup)) {
+      if (isPlainBackup(backup)) {
+        restorePlain(backup);
+      } else if (isEncryptedBackup(backup)) {
         setRecoveryKey('');
         setPendingBackup(backup);
       } else if (typeof backup === 'object' && backup !== null && !('version' in backup)) {
@@ -121,6 +153,19 @@ export default function SettingsSection() {
         </View>
       )}
 
+      {section === 'layout' && (
+        <>
+          <Group title="All screens">
+            <Row title="Set every screen" right={<LayoutChips value={Object.keys(prefs.layouts).length ? null : prefs.grid ? 'grid' : 'list'} onChange={setAllLayouts} />} />
+          </Group>
+          <Group title="Each screen">
+            {layoutAreas.map(([area, label]) => (
+              <Row key={area} title={label} right={<LayoutChips value={layoutOf(prefs, area)} onChange={(value) => setLayout(area, value)} />} />
+            ))}
+          </Group>
+        </>
+      )}
+
       <Group>
         {info.settings.map((s) => {
           if (s.type === 'slider') return <SliderRow key={s.key} setting={s} />;
@@ -152,19 +197,25 @@ export default function SettingsSection() {
         </Group>
       )}
 
+      {section === 'network' && (
+        <Group>
+          <Row icon="trash" iconColor="#8E8E93" title="Clear saved thumbnails" onPress={() => { clearR2Thumbnails(); Alert.alert('Thumbnails cleared'); }} />
+        </Group>
+      )}
+
       {section === 'general' && (
         <Group>
           <Row
             icon="cloud-upload"
             title="Back up app data and connections"
-            subtitle="Encrypted app data and R2/WebDAV credentials. Video files and offline downloads are not copied."
+            subtitle="App data and your R2/WebDAV credentials, no key needed. Videos and offline downloads are not copied."
             onPress={createBackup}
           />
           <Row
             icon="cloud-download"
             iconColor="#34C759"
             title="Restore from backup"
-            subtitle="Restore saved connections and credentials using the recovery key"
+            subtitle="Pick a backup file"
             onPress={chooseBackup}
           />
           <Row icon="refresh" iconColor="#FF9F0A" title="Forget resume positions" onPress={() => { playbackStore.set({}); Alert.alert('Resume positions cleared'); }} />
@@ -182,25 +233,11 @@ export default function SettingsSection() {
         </Group>
       )}
 
-      {backupKey !== '' && (
-        <Sheet visible title="Save your recovery key" onClose={() => setBackupKey('')}>
-          <View style={{ paddingHorizontal: 16, gap: 10 }}>
-            <Text style={{ color: colors.text, fontSize: 14 }}>
-              Save this key somewhere safe, such as a password manager. You will need it to restore this backup on any phone. The key is not stored inside the backup file.
-            </Text>
-            <Text selectable style={{ color: colors.text, fontSize: 16, fontWeight: '700', letterSpacing: 1 }}>
-              {backupKey}
-            </Text>
-            <Button label="Done" onPress={() => setBackupKey('')} />
-          </View>
-        </Sheet>
-      )}
-
       {pendingBackup !== null && (
         <Sheet visible title="Unlock backup" onClose={() => { if (!restoring) setPendingBackup(null); }}>
           <View style={{ paddingHorizontal: 16, gap: 10 }}>
             <Text style={{ color: colors.muted, fontSize: 14 }}>
-              Enter the 64-character recovery key that was shown when this backup was created. Restore replaces saved settings, playlists, history, resume positions, searches and server connections. Offline video files are not copied; your actual R2 bucket contents remain in Cloudflare.
+              This is an older encrypted backup. Enter the 64-character recovery key that was shown when it was created. Restore replaces saved settings, playlists, history, resume positions, searches and server connections. Offline video files are not copied; your actual R2 bucket contents remain in Cloudflare.
             </Text>
           </View>
           <Field

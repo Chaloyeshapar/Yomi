@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList } from 'react-native';
 
+import { Card, LayoutButton, useColumns } from '../../components/layout';
 import { Button, Empty, Row } from '../../components/ui';
 import { formatSize, stripExtension } from '../../lib/format';
 import { play } from '../../lib/play';
@@ -17,6 +18,7 @@ export default function WebDavScreen() {
   const connection = connectionStore.use().find((c) => c.id === id);
   const [result, setResult] = useState<{ entries: DavEntry[]; headers: Record<string, string> } | null>(null);
   const [error, setError] = useState('');
+  const columns = useColumns('webdav');
 
   // Only browse addresses on the saved server, so the password is never sent elsewhere.
   const target = connection && url?.startsWith(connection.url.split('/').slice(0, 3).join('/') + '/') ? url : connection?.url;
@@ -37,7 +39,7 @@ export default function WebDavScreen() {
     load();
   }, [load]);
 
-  const title = <Stack.Screen options={{ title: name ?? connection?.name ?? 'Server' }} />;
+  const title = <Stack.Screen options={{ title: name ?? connection?.name ?? 'Server', headerRight: () => <LayoutButton area="webdav" /> }} />;
   if (error)
     return (
       <Empty icon="cloud-offline-outline" title="Could not open folder" detail={error}>
@@ -61,19 +63,25 @@ export default function WebDavScreen() {
     <>
       {title}
       <FlatList
+        key={columns}
+        numColumns={columns}
         data={visible}
         keyExtractor={(e) => e.url}
-        contentContainerStyle={visible.length ? undefined : { flex: 1 }}
+        contentContainerStyle={visible.length ? { paddingHorizontal: columns > 1 ? 6 : 0 } : { flex: 1 }}
         ListEmptyComponent={<Empty icon="folder-open-outline" title="No videos here" />}
-        renderItem={({ item }) => (
-          <Row icon={item.isDirectory ? 'folder' : 'film'} title={item.name}
-            subtitle={item.isDirectory ? undefined : formatSize(item.size)}
-            onPress={() =>
-              item.isDirectory
-                ? router.push({ pathname: '/webdav/[id]', params: { id, url: item.url, name: item.name } })
-                : play(items, videos.indexOf(item))
-            } />
-        )}
+        renderItem={({ item }) => {
+          const icon = item.isDirectory ? 'folder' : 'film';
+          const subtitle = item.isDirectory ? undefined : formatSize(item.size);
+          const open = () =>
+            item.isDirectory
+              ? router.push({ pathname: '/webdav/[id]', params: { id, url: item.url, name: item.name } })
+              : play(items, videos.indexOf(item));
+          return columns > 1 ? (
+            <Card columns={columns} icon={icon} iconColor={item.isDirectory ? colors.primary : undefined} title={item.name} subtitle={subtitle} onPress={open} />
+          ) : (
+            <Row icon={icon} title={item.name} subtitle={subtitle} onPress={open} />
+          );
+        }}
       />
     </>
   );

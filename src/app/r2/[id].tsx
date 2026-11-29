@@ -2,6 +2,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, RefreshControl, View } from 'react-native';
 
+import { Card, LayoutButton, useColumns } from '../../components/layout';
 import { R2Thumbnail } from '../../components/r2-thumbnail';
 import { Button, Empty, IconButton, Prompt, Row } from '../../components/ui';
 import { formatSize } from '../../lib/format';
@@ -10,8 +11,8 @@ import { listR2Videos } from '../../lib/r2';
 import {
   cancelDownload, deleteVideo, downloadVideo, findDownload, r2Credentials, renameVideo, useActiveDownloads,
 } from '../../lib/r2-library';
-import { baseName, r2Uri, type R2ListedObject } from '../../lib/r2-utils';
-import { r2DownloadsStore, r2Store } from '../../lib/store';
+import { baseName, BUILTIN_R2_ID, r2Uri, type R2ListedObject } from '../../lib/r2-utils';
+import { prefsStore, r2DownloadsStore, r2Store, setPrefs } from '../../lib/store';
 import { useColors } from '../../theme';
 
 const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
@@ -22,6 +23,8 @@ export default function R2StorageScreen() {
   const storage = r2Store.use().find((item) => item.id === id);
   const downloads = r2DownloadsStore.use();
   const active = useActiveDownloads();
+  const columns = useColumns('r2');
+  const { r2Thumbnails } = prefsStore.use();
   const [objects, setObjects] = useState<R2ListedObject[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -72,12 +75,26 @@ export default function R2StorageScreen() {
       ],
     );
 
+  // The shared storage is for watching and downloading, not changing.
+  const readOnly = storage.id === BUILTIN_R2_ID;
+
   const playFrom = (index: number) =>
     play(objects.map((o) => ({ uri: r2Uri(storage.id, o.key), title: baseName(o.key), size: o.size })), index);
 
   return (
     <>
-      <Stack.Screen options={{ title: storage.name }} />
+      <Stack.Screen
+        options={{
+          title: storage.name,
+          headerRight: () => (
+            <View style={{ flexDirection: 'row' }}>
+              <IconButton icon={r2Thumbnails ? 'image' : 'image-outline'} label={r2Thumbnails ? 'Turn thumbnails off' : 'Turn thumbnails on'}
+                onPress={() => setPrefs({ r2Thumbnails: !r2Thumbnails })} />
+              <LayoutButton area="r2" />
+            </View>
+          ),
+        }}
+      />
       {loading && !objects.length ? (
         <View style={{ flex: 1, justifyContent: 'center' }}>
           <ActivityIndicator color={colors.primary} />
@@ -88,13 +105,15 @@ export default function R2StorageScreen() {
         </Empty>
       ) : (
         <FlatList
+          key={columns}
+          numColumns={columns}
           data={objects}
           // Fewer off-screen rows means fewer thumbnails fetched ahead.
           windowSize={2}
           initialNumToRender={6}
           maxToRenderPerBatch={4}
           keyExtractor={(item) => item.key}
-          contentContainerStyle={objects.length ? { paddingBottom: 32 } : { flex: 1 }}
+          contentContainerStyle={objects.length ? { paddingBottom: 32, paddingHorizontal: columns > 1 ? 6 : 0 } : { flex: 1 }}
           refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} tintColor={colors.primary} />}
           ListHeaderComponent={error ? <Row icon="alert-circle" iconColor={colors.danger} title="Could not refresh" subtitle={error} onPress={() => void load()} /> : undefined}
           ListEmptyComponent={<Empty icon="film-outline" title="No video files" detail="This bucket does not contain supported video files." />}
@@ -107,24 +126,30 @@ export default function R2StorageScreen() {
               : running ? (running.saving ? 'Saving…' : `Downloading ${running.percent}%`)
               : `${formatSize(item.size)}${saved ? ' · Downloaded' : ''}`;
             const locked = !!busy || !!running;
-            return (
-              <Row
-                left={<R2Thumbnail storageId={storage.id} object={item} saved={saved} />}
-                title={baseName(item.key)}
-                subtitle={item.key.includes('/') ? `${status} · ${item.key.slice(0, item.key.lastIndexOf('/'))}` : status}
-                onPress={() => playFrom(index)}
-                right={
-                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    {running ? (
-                      <IconButton icon="close-circle-outline" label={`Cancel download of ${item.key}`} disabled={running.saving} onPress={() => cancelDownload(uri)} />
-                    ) : (
-                      <IconButton icon="download-outline" label={`Download ${item.key}`} disabled={!!busy || saved} onPress={() => void downloadVideo(storage, item)} />
-                    )}
-                    <IconButton icon="pencil-outline" label={`Rename ${item.key}`} disabled={locked} onPress={() => setRenameTarget(item)} />
-                    <IconButton icon="trash-outline" label={`Delete ${item.key}`} color={colors.danger} disabled={locked} onPress={() => confirmDelete(item)} />
-                  </View>
-                }
-              />
+            const grid = columns > 1;
+            const size = grid ? 18 : 22;
+            const actions = (
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                {running ? (
+                  <IconButton size={size} icon="close-circle-outline" label={`Cancel download of ${item.key}`} disabled={running.saving} onPress={() => cancelDownload(uri)} />
+                ) : (
+                  <IconButton size={size} icon="download-outline" label={`Download ${item.key}`} disabled={!!busy || saved} onPress={() => void downloadVideo(storage, item)} />
+                )}
+                {!readOnly && (
+                  <>
+                    <IconButton size={size} icon="pencil-outline" label={`Rename ${item.key}`} disabled={locked} onPress={() => setRenameTarget(item)} />
+                    <IconButton size={size} icon="trash-outline" label={`Delete ${item.key}`} color={colors.danger} disabled={locked} onPress={() => confirmDelete(item)} />
+                  </>
+                )}
+              </View>
+            );
+            const subtitle = item.key.includes('/') ? `${status} · ${item.key.slice(0, item.key.lastIndexOf('/'))}` : status;
+            return grid ? (
+              <Card columns={columns} title={baseName(item.key)} subtitle={subtitle} actions={actions} onPress={() => playFrom(index)}
+                thumb={<R2Thumbnail grid storageId={storage.id} object={item} saved={saved} />} />
+            ) : (
+              <Row left={<R2Thumbnail storageId={storage.id} object={item} saved={saved} />} title={baseName(item.key)} subtitle={subtitle}
+                onPress={() => playFrom(index)} right={actions} />
             );
           }}
         />

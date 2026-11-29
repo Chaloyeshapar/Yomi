@@ -1,0 +1,10 @@
+node_modules/
+.expo/
+dist/
+android/
+ios/
+expo-env.d.ts
+
+# Local environment files can hold R2 keys. Never commit them.
+.env
+.env.*

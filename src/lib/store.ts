@@ -21,6 +21,8 @@ export const defaultPrefs = {
   // Media library
   viewMode: 'folders' as ViewMode,
   grid: false,
+  /** Per-screen 'list' or 'grid'; a screen without an entry follows `grid`. */
+  layouts: {} as Record<string, string>,
   sortBy: 'title' as SortBy,
   ascending: true,
   showThumbnail: true,
@@ -64,8 +66,8 @@ export const defaultPrefs = {
   longPressSpeed: 2,
   // Network downloads
   r2DownloadsToGallery: false,
-  r2Thumbnails: false,
-  // Distinguishes a deliberate opt-in from the old enabled-by-default setting.
+  r2Thumbnails: true,
+  // True once the user has chosen for themselves.
   r2ThumbnailsConfigured: false,
   // Audio and subtitles
   audioLanguage: '',
@@ -108,21 +110,10 @@ function createStore<T>(key: string, initial: T) {
         const saved = await AsyncStorage.getItem(key);
         if (!saved) return;
         const parsed = JSON.parse(saved);
-        // Existing installs used to have R2 thumbnails enabled by default. Migrate those users
-        // to the new opt-in default once, while preserving a preference they explicitly choose.
-        const migrateR2Thumbnails =
-          key === 'yomi.prefs' &&
-          parsed && typeof parsed === 'object' &&
-          !Object.prototype.hasOwnProperty.call(parsed, 'r2ThumbnailsConfigured');
         // Merge objects so settings added in later versions keep their defaults.
-        value = Array.isArray(initial)
-          ? parsed
-          : ({
-              ...initial,
-              ...parsed,
-              ...(migrateR2Thumbnails ? { r2Thumbnails: false, r2ThumbnailsConfigured: false } : {}),
-            } as T);
-        if (migrateR2Thumbnails) AsyncStorage.setItem(key, JSON.stringify(value)).catch(() => {});
+        value = Array.isArray(initial) ? parsed : ({ ...initial, ...parsed } as T);
+        // Thumbnails are now small and cached, so only an explicit choice keeps them off.
+        if (key === 'yomi.prefs' && !parsed.r2ThumbnailsConfigured) value = { ...value, r2Thumbnails: true };
         emit();
       } catch {
         // A corrupt entry falls back to the default.

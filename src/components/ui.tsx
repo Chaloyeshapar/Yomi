@@ -75,7 +75,7 @@ export function Group({ title, children }: { title?: string; children: ReactNode
   return (
     <View style={{ paddingHorizontal: spacing.md, paddingTop: title ? 0 : spacing.md }}>
       {title ? <SectionTitle>{title}</SectionTitle> : null}
-      <View style={[styles.group, { backgroundColor: colors.surface }]}>
+      <View style={[styles.group, { backgroundColor: colors.surface }, !colors.dark && { borderWidth: 1, borderColor: colors.border }]}>
         {items.map((child, i) => (
           <View key={i}>
             {i > 0 && <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: spacing.md }} />}

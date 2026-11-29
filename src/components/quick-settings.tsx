@@ -1,5 +1,6 @@
 import { View } from 'react-native';
 
+import { layoutOf, setLayout, type Layout } from '../lib/layout';
 import { prefsStore, setPrefs, type Prefs } from '../lib/store';
 import type { SortBy, ViewMode } from '../lib/types';
 import { Chip, SectionTitle, Sheet } from './ui';
@@ -15,6 +16,11 @@ const wrap = { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal
 
 export function QuickSettings({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const prefs = prefsStore.use();
+  const layout = layoutOf(prefs, 'home');
+  const show = (next: Layout) => {
+    setLayout('home', next);
+    setLayout('folder', next);
+  };
   return (
     <Sheet visible={visible} title="Quick settings" onClose={onClose}>
       <SectionTitle>View</SectionTitle>
@@ -23,8 +29,8 @@ export function QuickSettings({ visible, onClose }: { visible: boolean; onClose:
       </View>
       <SectionTitle>Layout</SectionTitle>
       <View style={wrap}>
-        <Chip label="List" active={!prefs.grid} onPress={() => setPrefs({ grid: false })} />
-        <Chip label="Grid" active={prefs.grid} onPress={() => setPrefs({ grid: true })} />
+        <Chip label="List" active={layout === 'list'} onPress={() => show('list')} />
+        <Chip label="Grid" active={layout === 'grid'} onPress={() => show('grid')} />
       </View>
       <SectionTitle>Sort by</SectionTitle>
       <View style={wrap}>

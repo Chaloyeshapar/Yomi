@@ -4,6 +4,7 @@ import { Tabs } from 'expo-router/js-tabs';
 import { useState } from 'react';
 import { ActivityIndicator, Linking, View } from 'react-native';
 
+import { LayoutButton } from '../../components/layout';
 import { MediaList } from '../../components/media';
 import { QuickSettings } from '../../components/quick-settings';
 import { TAB_BAR_HEIGHT } from '../../components/tab-bar';
@@ -44,12 +45,12 @@ export default function VideosScreen() {
         <Button label="Try again" onPress={() => refreshLibrary(true)} />
       </Empty>
     );
-  else if (prefs.viewMode === 'videos') content = <MediaList videos={sortVideos(videos, prefs)} bottomSpace={180} />;
+  else if (prefs.viewMode === 'videos') content = <MediaList area="home" videos={sortVideos(videos, prefs)} bottomSpace={180} />;
   else {
     const open = (path: string) => router.push({ pathname: '/folder', params: { path } });
     const level =
       prefs.viewMode === 'tree' ? treeLevel(videos, treeRoot(videos)) : { folders: groupFolders(videos), videos: [] };
-    content = <MediaList bottomSpace={180} folders={sortFolders(level.folders, prefs)} videos={sortVideos(level.videos, prefs)} onOpenFolder={(f) => open(f.path)} />;
+    content = <MediaList area="home" bottomSpace={180} folders={sortFolders(level.folders, prefs)} videos={sortVideos(level.videos, prefs)} onOpenFolder={(f) => open(f.path)} />;
   }
 
   return (
@@ -61,6 +62,7 @@ export default function VideosScreen() {
           headerRight: () => (
             <View style={{ flexDirection: 'row', paddingRight: 4 }}>
               <IconButton icon="search" label="Search" onPress={() => router.push('/search')} />
+              <LayoutButton area="home" />
               <IconButton icon="options-outline" label="Quick settings" onPress={() => setSettings(true)} />
               <IconButton icon="settings-outline" label="Settings" onPress={() => router.push('/settings')} />
             </View>

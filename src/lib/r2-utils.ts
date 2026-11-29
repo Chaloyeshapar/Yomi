@@ -7,6 +7,9 @@ export type R2ListedObject = {
   lastModified: number;
 };
 
+/** The password-locked storage that ships with the app. It is read-only and never backed up. */
+export const BUILTIN_R2_ID = 'builtin-r2';
+
 export const baseName = (key: string) => key.slice(key.lastIndexOf('/') + 1);
 
 /** HLS and DASH playlists are left out: each of their segments would need its own signature. */

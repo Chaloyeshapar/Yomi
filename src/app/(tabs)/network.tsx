@@ -1,9 +1,12 @@
 import { router } from 'expo-router';
+import { Tabs } from 'expo-router/js-tabs';
 import * as SecureStore from 'expo-secure-store';
 import { useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
 
-import { Button, Field, Group, IconButton, Prompt, Row, Sheet, Toggle } from '../../components/ui';
+import { Card, Cards, LayoutButton, useColumns } from '../../components/layout';
+import { Button, Field, Group, IconButton, Prompt, Row, SectionTitle, Sheet, Toggle } from '../../components/ui';
+import { hasBuiltinR2, unlockBuiltinR2 } from '../../lib/builtin-r2';
 import { formatSize, titleFromUri } from '../../lib/format';
 import { passwordKey, r2AccessKeyKey, r2SecretKeyKey } from '../../lib/secrets';
 import { play } from '../../lib/play';
@@ -12,7 +15,7 @@ import {
 } from '../../lib/store';
 import { testR2Connection, type R2Credentials } from '../../lib/r2';
 import { cancelDownload, removeDownload, removeStorage, useActiveDownloads } from '../../lib/r2-library';
-import { parseAccountId, r2Uri } from '../../lib/r2-utils';
+import { BUILTIN_R2_ID, parseAccountId, r2Uri } from '../../lib/r2-utils';
 import { authHeaders, listDirectory } from '../../lib/webdav';
 import { useColors } from '../../theme';
 
@@ -121,13 +124,44 @@ function AddR2Storage({ onClose }: { onClose: () => void }) {
   );
 }
 
+function UnlockR2({ onClose }: { onClose: () => void }) {
+  const colors = useColors();
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const unlock = async () => {
+    if (busy || !password.trim()) return;
+    setBusy(true);
+    try {
+      await unlockBuiltinR2(password);
+      onClose();
+    } catch (error) {
+      Alert.alert('Could not unlock', error instanceof Error ? error.message : String(error));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Sheet visible title="Unlock shared storage" onClose={onClose}>
+      <Text style={{ color: colors.muted, fontSize: 13, paddingHorizontal: 16 }}>Enter the access password. You only need to do this once on this phone.</Text>
+      <Field label="Password" secureTextEntry keyboardType="number-pad" value={password} onChangeText={setPassword} onSubmitEditing={unlock} editable={!busy} autoFocus />
+      <View style={{ padding: 16 }}>
+        <Button label={busy ? 'Unlocking…' : 'Unlock'} onPress={() => void unlock()} />
+      </View>
+    </Sheet>
+  );
+}
+
 export default function NetworkScreen() {
   const connections = connectionStore.use();
   const r2Connections = r2Store.use();
   const downloads = r2DownloadsStore.use();
   const prefs = prefsStore.use();
   const active = useActiveDownloads();
-  const [dialog, setDialog] = useState<'stream' | 'server' | 'r2' | null>(null);
+  const [dialog, setDialog] = useState<'stream' | 'server' | 'r2' | 'unlock' | null>(null);
+  const columns = useColumns('network');
+  const grid = columns > 1;
+  const locked = hasBuiltinR2() && !r2Connections.some((storage) => storage.id === BUILTIN_R2_ID);
   const flipR2Thumbnails = () => setPrefs({ r2Thumbnails: !prefs.r2Thumbnails });
 
   const forget = (id: string, name: string) =>
@@ -143,10 +177,10 @@ export default function NetworkScreen() {
     ]);
 
   const forgetR2 = (id: string, name: string) =>
-    Alert.alert('Remove R2 storage?', `${name}\n\nFiles in R2 and offline downloads are kept.`, [
+    Alert.alert(id === BUILTIN_R2_ID ? 'Lock shared storage?' : 'Remove R2 storage?', `${name}\n\nFiles in R2 and offline downloads are kept.`, [
       { text: 'Cancel', style: 'cancel' },
       {
-        text: 'Remove', style: 'destructive',
+        text: id === BUILTIN_R2_ID ? 'Lock' : 'Remove', style: 'destructive',
         onPress: () => void removeStorage(id).catch((error) => Alert.alert('Could not remove storage', String(error?.message ?? error))),
       },
     ]);
@@ -165,38 +199,68 @@ export default function NetworkScreen() {
       },
     ]);
 
+  const openR2 = (id: string) => router.push({ pathname: '/r2/[id]', params: { id } });
+
   // r2:// addresses share resume positions with streaming the same video.
   const playDownload = (index: number) =>
     play(downloads.map((d) => ({ uri: r2Uri(d.storageId, d.key), title: d.name })), index);
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
+      <Tabs.Screen options={{ headerRight: () => <View style={{ paddingRight: 4 }}><LayoutButton area="network" /></View> }} />
       <Group title="Stream">
         <Row chevron icon="link" title="Play from URL" subtitle="HTTP, HLS, DASH and RTSP links" onPress={() => setDialog('stream')} />
       </Group>
-      <Group title="WebDAV servers">
-        {connections.map((c) => (
-          <Row key={c.id} icon="server" iconColor="#5856D6" title={c.name} subtitle={c.url}
-            onPress={() => router.push({ pathname: '/webdav/[id]', params: { id: c.id } })}
-            right={<IconButton icon="trash-outline" label={`Remove ${c.name}`} onPress={() => forget(c.id, c.name)} />} />
-        ))}
-        <Row icon="add" iconColor="#34C759" title="Add server" onPress={() => setDialog('server')} />
-      </Group>
-      <Group title="Cloudflare R2 storage">
-        {r2Connections.map((storage) => (
-          <Row key={storage.id} icon="cloud" iconColor="#F38020" title={storage.name}
-            subtitle={`${storage.bucket} · Cloudflare R2`} chevron
-            onPress={() => router.push({ pathname: '/r2/[id]', params: { id: storage.id } })}
-            right={<IconButton icon="trash-outline" label={`Remove ${storage.name}`} onPress={() => forgetR2(storage.id, storage.name)} />} />
-        ))}
-        <Row icon="add" iconColor="#34C759" title="Add R2 storage" onPress={() => setDialog('r2')} />
-      </Group>
+      {grid ? (
+        <>
+          <SectionTitle>WebDAV servers</SectionTitle>
+          <Cards>
+            {connections.map((c) => (
+              <Card key={c.id} columns={columns} icon="server" iconColor="#5856D6" title={c.name} subtitle={c.url}
+                onPress={() => router.push({ pathname: '/webdav/[id]', params: { id: c.id } })}
+                actions={<IconButton icon="trash-outline" label={`Remove ${c.name}`} onPress={() => forget(c.id, c.name)} />} />
+            ))}
+            <Card columns={columns} icon="add" iconColor="#34C759" title="Add server" onPress={() => setDialog('server')} />
+          </Cards>
+          <SectionTitle>Cloudflare R2 storage</SectionTitle>
+          <Cards>
+            {locked && <Card columns={columns} icon="lock-closed" iconColor="#F38020" title="Shared storage" subtitle="Password needed" onPress={() => setDialog('unlock')} />}
+            {r2Connections.map((storage) => (
+              <Card key={storage.id} columns={columns} icon="cloud" iconColor="#F38020" title={storage.name} subtitle={storage.bucket}
+                onPress={() => openR2(storage.id)}
+                actions={<IconButton icon={storage.id === BUILTIN_R2_ID ? 'lock-closed-outline' : 'trash-outline'} label={`Remove ${storage.name}`} onPress={() => forgetR2(storage.id, storage.name)} />} />
+            ))}
+            <Card columns={columns} icon="add" iconColor="#34C759" title="Add R2 storage" onPress={() => setDialog('r2')} />
+          </Cards>
+        </>
+      ) : (
+        <>
+          <Group title="WebDAV servers">
+            {connections.map((c) => (
+              <Row key={c.id} icon="server" iconColor="#5856D6" title={c.name} subtitle={c.url}
+                onPress={() => router.push({ pathname: '/webdav/[id]', params: { id: c.id } })}
+                right={<IconButton icon="trash-outline" label={`Remove ${c.name}`} onPress={() => forget(c.id, c.name)} />} />
+            ))}
+            <Row icon="add" iconColor="#34C759" title="Add server" onPress={() => setDialog('server')} />
+          </Group>
+          <Group title="Cloudflare R2 storage">
+            {locked && <Row icon="lock-closed" iconColor="#F38020" title="Shared storage" subtitle="Enter the password to use it" chevron onPress={() => setDialog('unlock')} />}
+            {r2Connections.map((storage) => (
+              <Row key={storage.id} icon="cloud" iconColor="#F38020" title={storage.name}
+                subtitle={`${storage.bucket} · Cloudflare R2`} chevron
+                onPress={() => openR2(storage.id)}
+                right={<IconButton icon={storage.id === BUILTIN_R2_ID ? 'lock-closed-outline' : 'trash-outline'} label={`Remove ${storage.name}`} onPress={() => forgetR2(storage.id, storage.name)} />} />
+            ))}
+            <Row icon="add" iconColor="#34C759" title="Add R2 storage" onPress={() => setDialog('r2')} />
+          </Group>
+        </>
+      )}
       <Group title="R2 video previews">
         <Row
           icon="images-outline"
-          title="Show random video thumbnails"
+          title="Show video thumbnails"
           subtitle={prefs.r2Thumbnails
-            ? 'On · Frame previews can use mobile data'
+            ? 'On · A small first-frame picture, fetched once per video'
             : 'Off · Yomi will not fetch video frames for previews'}
           onPress={flipR2Thumbnails}
           right={<Toggle value={prefs.r2Thumbnails} onChange={flipR2Thumbnails} label="Show R2 video thumbnails" />}
@@ -215,7 +279,19 @@ export default function NetworkScreen() {
           ))}
         </Group>
       )}
-      {downloads.length > 0 && (
+      {downloads.length > 0 && (grid ? (
+        <>
+          <SectionTitle>Offline downloads</SectionTitle>
+          <Cards>
+            {downloads.map((download, index) => (
+              <Card key={download.id} columns={columns} uri={download.uri} title={download.name}
+                subtitle={`${formatSize(download.size)} · ${download.storageName}`}
+                onPress={() => playDownload(index)}
+                actions={<IconButton icon="trash-outline" label={`Delete ${download.name}`} onPress={() => forgetDownload(download)} />} />
+            ))}
+          </Cards>
+        </>
+      ) : (
         <Group title="Offline downloads">
           {downloads.map((download, index) => (
             <Row key={download.id} icon="film" title={download.name}
@@ -224,13 +300,14 @@ export default function NetworkScreen() {
               right={<IconButton icon="trash-outline" label={`Delete ${download.name}`} onPress={() => forgetDownload(download)} />} />
           ))}
         </Group>
-      )}
+      ))}
       {dialog === 'stream' && (
         <Prompt title="Play from URL" label="Video address" confirm="Play" onClose={() => setDialog(null)}
           onSubmit={(uri) => play([{ uri, title: titleFromUri(uri) }])} />
       )}
       {dialog === 'server' && <AddServer onClose={() => setDialog(null)} />}
       {dialog === 'r2' && <AddR2Storage onClose={() => setDialog(null)} />}
+      {dialog === 'unlock' && <UnlockR2 onClose={() => setDialog(null)} />}
     </ScrollView>
   );
 }

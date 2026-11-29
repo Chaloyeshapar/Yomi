@@ -1,0 +1,40 @@
+/**
+ * Build-time only: encrypts the shared R2 credentials with the R2PASS password, so neither
+ * the keys nor the password are written into git or readable inside the built app.
+ */
+const { createCipheriv, pbkdf2Sync, randomBytes } = require('node:crypto');
+
+const ITERATIONS = 10_000;
+
+const VARIABLES = {
+  accountId: 'R2_ACCOUNT_ID',
+  bucket: 'R2_BUCKET',
+  accessKeyId: 'R2_ACCESS_KEY_ID',
+  secretAccessKey: 'R2_SECRET_ACCESS_KEY',
+};
+
+function sealR2(credentials, password) {
+  const salt = randomBytes(16);
+  const iv = randomBytes(12);
+  const key = pbkdf2Sync(password, salt, ITERATIONS, 32, 'sha256');
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const sealed = Buffer.concat([iv, cipher.update(JSON.stringify(credentials), 'utf8'), cipher.final(), cipher.getAuthTag()]);
+  return { salt: salt.toString('hex'), iterations: ITERATIONS, data: sealed.toString('base64') };
+}
+
+/** Returns null, with a build warning, unless every variable is set. */
+function sealR2FromEnv(env) {
+  const password = (env.R2PASS ?? '').trim();
+  const credentials = Object.fromEntries(Object.entries(VARIABLES).map(([field, name]) => [field, (env[name] ?? '').trim()]));
+  const missing = Object.entries(VARIABLES).filter(([field]) => !credentials[field]).map(([, name]) => name);
+  if (!password) missing.unshift('R2PASS');
+  if (missing.length) {
+    // Say nothing when the feature is not being used at all.
+    if (missing.length <= Object.keys(VARIABLES).length) console.warn(`Shared R2 storage is left out of this build. Missing: ${missing.join(', ')}`);
+    return null;
+  }
+  if (password.length < 12) console.warn('R2PASS is short and could be guessed from the app file. Use 16 or more digits.');
+  return sealR2(credentials, password);
+}
+
+module.exports = { sealR2, sealR2FromEnv };

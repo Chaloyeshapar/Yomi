@@ -1,7 +1,9 @@
 import { router } from 'expo-router';
+import { Tabs } from 'expo-router/js-tabs';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
+import { Card, Cards, LayoutButton, useColumns } from '../../components/layout';
 import { TAB_BAR_HEIGHT } from '../../components/tab-bar';
 import { Empty, Fab, Group, Prompt, Row } from '../../components/ui';
 import { createPlaylist, playlistStore } from '../../lib/store';
@@ -9,16 +11,26 @@ import { createPlaylist, playlistStore } from '../../lib/store';
 export default function PlaylistsScreen() {
   const playlists = playlistStore.use();
   const [creating, setCreating] = useState(false);
+  const columns = useColumns('playlists');
+  const open = (id: string) => router.push({ pathname: '/playlist/[id]', params: { id } });
   return (
     <View style={{ flex: 1 }}>
+      <Tabs.Screen options={{ headerRight: () => <View style={{ paddingRight: 4 }}><LayoutButton area="playlists" /></View> }} />
       {playlists.length ? (
         <ScrollView contentContainerStyle={{ paddingBottom: 180 }}>
-          <Group>
-          {playlists.map((p) => (
-            <Row key={p.id} chevron icon="list" title={p.name} subtitle={`${p.items.length} videos`}
-              onPress={() => router.push({ pathname: '/playlist/[id]', params: { id: p.id } })} />
-          ))}
-          </Group>
+          {columns > 1 ? (
+            <Cards>
+              {playlists.map((p) => (
+                <Card key={p.id} columns={columns} icon="list" uri={p.items[0]?.uri} title={p.name} subtitle={`${p.items.length} videos`} onPress={() => open(p.id)} />
+              ))}
+            </Cards>
+          ) : (
+            <Group>
+              {playlists.map((p) => (
+                <Row key={p.id} chevron icon="list" title={p.name} subtitle={`${p.items.length} videos`} onPress={() => open(p.id)} />
+              ))}
+            </Group>
+          )}
         </ScrollView>
       ) : (
         <Empty icon="add-circle-outline" title="No playlists yet" detail="Long-press videos to add them, or create an empty playlist." />

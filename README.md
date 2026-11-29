@@ -10,7 +10,7 @@ Yomi combines an on-device video library and a gesture-driven player with playli
 
 ### Video library
 - Browse videos by folder, folder tree, or the complete library.
-- Switch between list and grid layouts, sort naturally, and search the library.
+- Choose list or grid view for every screen (Settings → List or grid view), sort naturally, and search the library.
 - Resume playback and see new-video and watch-progress markers.
 - Hide folders and select multiple videos to play, share, delete, or add to playlists.
 
@@ -33,7 +33,8 @@ Yomi combines an on-device video library and a gesture-driven player with playli
 - Create playlists and keep watch history.
 - Play a video from a URL.
 - Browse and stream from WebDAV servers.
-- Connect Cloudflare R2 buckets to list, stream, download, rename, and delete videos, with optional video thumbnails.
+- Connect Cloudflare R2 buckets to list, stream, download, rename, and delete videos, with small first-frame thumbnails that are cached on the phone and can be turned off.
+- Optionally ship a shared, read-only R2 storage that is unlocked with a password.
 - Track and cancel R2 downloads, play downloaded videos offline, and optionally copy downloads to the device gallery.
 - Open videos shared from other apps.
 
@@ -41,8 +42,33 @@ Yomi combines an on-device video library and a gesture-driven player with playli
 - Choose themes, including an optional liquid-glass appearance.
 - Customize folder colours and optionally show a Playlists tab.
 - Tune gestures and preferred languages.
-- Back up and restore app data.
+- Back up and restore app data without a recovery key. The backup file holds your passwords as readable text, so keep it private.
 - Store R2 credentials and WebDAV passwords in secure storage.
+
+## Shared R2 storage (optional)
+
+A build can include one R2 storage that people unlock with a password under **Network → Cloudflare R2 storage → Shared storage**. Users can always add their own storage as well.
+
+Create these environment variables on [expo.dev](https://expo.dev) (project → Environment variables) for each environment you build (`development`, `preview`, `production`), with **Sensitive** visibility:
+
+| Name | Value |
+| --- | --- |
+| `R2PASS` | The access password: digits, 16 or more |
+| `R2_ACCOUNT_ID` | Cloudflare Account ID |
+| `R2_BUCKET` | Bucket name |
+| `R2_ACCESS_KEY_ID` | R2 access key ID |
+| `R2_SECRET_ACCESS_KEY` | R2 secret access key |
+
+Then make a new build. For local development, put the same lines in `.env.local` (ignored by git). Do not prefix them with `EXPO_PUBLIC_`.
+
+The credentials are encrypted with the password at build time; neither is written into git or readable in the app. Know the limits:
+
+- Someone with the app file can try passwords offline, so a short number is easy to break.
+- Anyone who knows the password can extract the keys. Use an R2 token limited to this bucket with **Object Read only** permission.
+- The app hides rename and delete for this storage, but only the token permission actually enforces that.
+- Phones that already unlocked it keep the keys. To shut them out, replace the R2 token in Cloudflare.
+
+Never commit R2 keys to this repository.
 
 ## Requirements
 

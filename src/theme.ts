@@ -5,7 +5,7 @@ import { prefsStore } from './lib/store';
 // Apple system palette.
 const light = {
   dark: false,
-  background: '#F2F2F7',
+  background: '#FFFFFF',
   surface: '#FFFFFF',
   fill: '#78788029',
   text: '#000000',

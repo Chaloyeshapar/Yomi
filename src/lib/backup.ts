@@ -1,4 +1,4 @@
-import { AESSealedData, AESEncryptionKey, aesDecryptAsync, aesEncryptAsync } from 'expo-crypto';
+import { AESSealedData, AESEncryptionKey, aesDecryptAsync } from 'expo-crypto';
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
@@ -9,7 +9,7 @@ import {
   searchStore, type Prefs,
 } from './store';
 import { passwordKey, r2AccessKeyKey, r2SecretKeyKey } from './secrets';
-import { parseAccountId } from './r2-utils';
+import { BUILTIN_R2_ID, parseAccountId } from './r2-utils';
 import type { Connection, HistoryEntry, PlaybackState, PlayItem, Playlist, R2Connection } from './types';
 
 type WebDavSecret = { id: string; password: string };
@@ -27,6 +27,14 @@ type BackupPayload = {
   r2Secrets: R2Secret[];
 };
 
+export type PlainBackup = {
+  app: 'yomi';
+  version: 3;
+  createdAt: string;
+  data: BackupPayload;
+};
+
+/** Made by earlier versions. Still restorable with their recovery key. */
 export type EncryptedBackup = {
   app: 'yomi';
   version: 2;
@@ -43,13 +51,6 @@ const isValidId = (value: unknown): value is string =>
   isString(value) && value.length > 0 && value.length <= 100 && /^[a-zA-Z0-9_-]+$/.test(value);
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
-
-function toBase64Utf8(value: string): string {
-  const binary = encodeURIComponent(value).replace(/%([0-9A-F]{2})/g, (_, hex: string) =>
-    String.fromCharCode(parseInt(hex, 16)),
-  );
-  return btoa(binary);
-}
 
 function fromBase64Utf8(value: string): string {
   const binary = atob(value);
@@ -141,7 +142,7 @@ function validR2Connections(input: unknown): R2Connection[] {
   if (!Array.isArray(input)) return [];
   const seen = new Set<string>();
   return input.flatMap((entry): R2Connection[] => {
-    if (!isRecord(entry) || !isValidId(entry.id) || seen.has(entry.id) ||
+    if (!isRecord(entry) || !isValidId(entry.id) || seen.has(entry.id) || entry.id === BUILTIN_R2_ID ||
       !isString(entry.name) || !isString(entry.accountId) || !parseAccountId(entry.accountId) ||
       !isString(entry.bucket) || entry.bucket.length < 3 || entry.bucket.length > 63 ||
       !/^[a-z0-9][a-z0-9.-]*[a-z0-9]$/.test(entry.bucket) || entry.bucket.includes('..')) return [];
@@ -176,7 +177,8 @@ function isBackupPayload(input: unknown): input is BackupPayloadEnvelope {
 
 async function createPayload(): Promise<BackupPayload> {
   const connections = connectionStore.get();
-  const r2Connections = r2Store.get();
+  // The shared storage stays out: its keys must never end up in a readable file.
+  const r2Connections = r2Store.get().filter((storage) => storage.id !== BUILTIN_R2_ID);
 
   const webdavSecrets = await Promise.all(connections.map(async (connection) => {
     const password = await SecureStore.getItemAsync(passwordKey(connection.id));
@@ -210,26 +212,19 @@ async function createPayload(): Promise<BackupPayload> {
   };
 }
 
-/** Export the complete restorable app configuration as an authenticated encrypted file. */
-export async function exportBackup(): Promise<string> {
-  const payload = await createPayload();
-  const key = await AESEncryptionKey.generate();
-  const recoveryKey = await key.encoded('hex');
-  const sealed = await aesEncryptAsync(toBase64Utf8(JSON.stringify({ app: 'yomi', data: payload })), key);
-  const encryptedPayload = await sealed.combined('base64');
-  const backup: EncryptedBackup = {
+/** Export the complete restorable app configuration as a file that needs no key. */
+export async function exportBackup(): Promise<void> {
+  const backup: PlainBackup = {
     app: 'yomi',
-    version: 2,
-    encryption: 'AES-256-GCM',
+    version: 3,
     createdAt: new Date().toISOString(),
-    payload: encryptedPayload,
+    data: await createPayload(),
   };
 
   const file = new File(Paths.cache, 'yomi-backup.json');
   file.create({ overwrite: true });
   await file.write(JSON.stringify(backup, null, 2));
   await Sharing.shareAsync(file.uri, { mimeType: 'application/json' });
-  return recoveryKey;
 }
 
 /** Select and parse a Yomi backup without changing any app data. */
@@ -243,6 +238,9 @@ export async function pickBackup(): Promise<unknown | null> {
   if (!isRecord(data) || data.app !== 'yomi') throw new Error('This is not a Yomi backup.');
   return data;
 }
+
+export const isPlainBackup = (input: unknown): input is PlainBackup =>
+  isRecord(input) && input.app === 'yomi' && input.version === 3 && isRecord(input.data);
 
 export function isEncryptedBackup(input: unknown): input is EncryptedBackup {
   return isRecord(input) && input.app === 'yomi' && input.version === 2 &&
@@ -299,7 +297,8 @@ async function restoreFullBackup(input: unknown): Promise<void> {
     history: validHistory(data.history),
     searches: Array.isArray(data.searches) ? data.searches.filter(isString) : [],
     connections,
-    r2Connections,
+    // Keep the shared storage if it is unlocked on this phone.
+    r2Connections: [...r2Store.get().filter((storage) => storage.id === BUILTIN_R2_ID), ...r2Connections],
   };
 
   const previous = {
@@ -321,7 +320,7 @@ async function restoreFullBackup(input: unknown): Promise<void> {
 
   const oldSecretKeys = [
     ...previous.connections.flatMap((connection) => [passwordKey(connection.id)]),
-    ...previous.r2Connections.flatMap((storage) => [r2AccessKeyKey(storage.id), r2SecretKeyKey(storage.id)]),
+    ...previous.r2Connections.filter((storage) => storage.id !== BUILTIN_R2_ID).flatMap((storage) => [r2AccessKeyKey(storage.id), r2SecretKeyKey(storage.id)]),
   ];
   const allSecretKeys = [...new Set([...oldSecretKeys, ...newSecrets.keys()])];
   const oldSecrets = new Map<string, string | null>();
@@ -361,8 +360,13 @@ async function restoreFullBackup(input: unknown): Promise<void> {
   }
 }
 
-/** Restore a versioned encrypted backup, or an older settings-and-playlists-only backup. */
+/** Restore a current backup, an older encrypted one, or a settings-and-playlists-only one. */
 export async function restoreBackup(input: unknown, recoveryKey?: string): Promise<void> {
+  if (isRecord(input) && input.app === 'yomi' && input.version === 3) {
+    await restoreFullBackup(input);
+    return;
+  }
+
   if (isEncryptedBackup(input)) {
     const key = (recoveryKey ?? '').trim().replace(/\s+/g, '');
     if (!/^[0-9a-f]{64}$/i.test(key)) {

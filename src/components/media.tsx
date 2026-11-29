@@ -3,10 +3,11 @@ import * as Sharing from 'expo-sharing';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Alert, BackHandler, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text,
-  useWindowDimensions, View,
+  View,
 } from 'react-native';
 
 import { formatSize, formatTime, stripExtension } from '../lib/format';
+import type { LayoutArea } from '../lib/layout';
 import { deleteVideos, fileSize, refreshLibrary } from '../lib/library';
 import { play } from '../lib/play';
 import { playbackStore, prefsStore, type Prefs } from '../lib/store';
@@ -14,6 +15,7 @@ import type { Folder, PlaybackState, Video } from '../lib/types';
 import { useColors } from '../theme';
 import { FolderMenu } from './folder-menu';
 import { Glass } from './glass';
+import { useColumns } from './layout';
 import { PlaylistPicker } from './playlist-picker';
 import { Empty, Icon, IconButton, Row, Sheet } from './ui';
 
@@ -39,9 +41,9 @@ function VideoItem({ video, prefs, state, last, grid, selected, selecting, onPre
       onLongPress={onLongPress}
       accessibilityState={{ selected }}
       android_ripple={{ color: '#8883' }}
-      style={[grid ? styles.card : styles.item, selected && { backgroundColor: colors.surface }]}>
+      style={[grid ? styles.card : styles.item, selected && { backgroundColor: colors.fill }]}>
       {prefs.showThumbnail && (
-        <View style={[styles.thumb, grid ? styles.thumbGrid : styles.thumbList, { backgroundColor: colors.surface }]}>
+        <View style={[styles.thumb, grid ? styles.thumbGrid : styles.thumbList, { backgroundColor: colors.fill }]}>
           <Icon name="film-outline" color={colors.muted} />
           {/* Glide on Android renders a frame straight from the video file. */}
           {Platform.OS === 'android' && <Image source={video.uri} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={video.id} />}
@@ -66,20 +68,19 @@ function VideoItem({ video, prefs, state, last, grid, selected, selecting, onPre
 type Entry = { type: 'folder'; folder: Folder } | { type: 'video'; video: Video };
 
 /** Folders and videos in one list, with long-press multi-selection. */
-export function MediaList({ folders = [], videos, onOpenFolder, empty = 'No videos found', bottomSpace = 96 }: {
-  folders?: Folder[]; videos: Video[]; onOpenFolder?: (folder: Folder) => void; empty?: string; bottomSpace?: number;
+export function MediaList({ area, folders = [], videos, onOpenFolder, empty = 'No videos found', bottomSpace = 96 }: {
+  area: LayoutArea; folders?: Folder[]; videos: Video[]; onOpenFolder?: (folder: Folder) => void; empty?: string; bottomSpace?: number;
 }) {
   const colors = useColors();
   const prefs = prefsStore.use();
   const playback = playbackStore.use();
-  const { width } = useWindowDimensions();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [adding, setAdding] = useState(false);
   const [info, setInfo] = useState<Video | null>(null);
   const [menu, setMenu] = useState<Folder | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  const columns = prefs.grid ? Math.max(2, Math.floor(width / 180)) : 1;
+  const columns = useColumns(area);
   const picked = videos.filter((v) => selected.has(v.id));
   const selecting = picked.length > 0;
 
