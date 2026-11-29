@@ -1,6 +1,6 @@
 import { naturalCompare } from './format';
 import { bytesToHex, hmacSha256, sha256Hex, utf8Bytes } from './r2-crypto';
-import { canonicalQuery, encodeS3Key, encodeS3Segment, isR2Video, parseR2ListPage, type R2ListedObject } from './r2-utils';
+import { canonicalQuery, encodeS3Key, encodeS3Segment, parseR2ListPage, videosWithPosters, type R2ListedObject } from './r2-utils';
 
 export type R2Credentials = {
   accountId: string;
@@ -158,7 +158,7 @@ export async function listR2Videos(credentials: R2Credentials): Promise<R2Listed
       throw new Error('R2 returned an invalid bucket listing. Check the bucket and token permissions.');
     }
     const page = parseR2ListPage(body);
-    objects.push(...page.objects.filter((object) => isR2Video(object.key)));
+    objects.push(...page.objects);
 
     if (!page.isTruncated) break;
     if (!page.nextContinuationToken || page.nextContinuationToken === continuationToken) {
@@ -167,7 +167,7 @@ export async function listR2Videos(credentials: R2Credentials): Promise<R2Listed
     continuationToken = page.nextContinuationToken;
   } while (true);
 
-  return objects.sort((a, b) => naturalCompare(a.key, b.key));
+  return videosWithPosters(objects).sort((a, b) => naturalCompare(a.key, b.key));
 }
 
 export async function deleteR2Object(credentials: R2Credentials, key: string): Promise<void> {

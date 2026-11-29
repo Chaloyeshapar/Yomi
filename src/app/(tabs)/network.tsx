@@ -260,8 +260,8 @@ export default function NetworkScreen() {
           icon="images-outline"
           title="Show video thumbnails"
           subtitle={prefs.r2Thumbnails
-            ? 'On · A small first-frame picture, fetched once per video'
-            : 'Off · Yomi will not fetch video frames for previews'}
+            ? 'On · Uses about 0.5–2.5 MB for each new video, once'
+            : 'Off · No data is used for pictures'}
           onPress={flipR2Thumbnails}
           right={<Toggle value={prefs.r2Thumbnails} onChange={flipR2Thumbnails} label="Show R2 video thumbnails" />}
         />

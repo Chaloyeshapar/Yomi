@@ -33,7 +33,7 @@ Yomi combines an on-device video library and a gesture-driven player with playli
 - Create playlists and keep watch history.
 - Play a video from a URL.
 - Browse and stream from WebDAV servers.
-- Connect Cloudflare R2 buckets to list, stream, download, rename, and delete videos, with small first-frame thumbnails that are cached on the phone and can be turned off.
+- Connect Cloudflare R2 buckets to list, stream, download, rename, and delete videos, with optional thumbnails (off by default). Each one downloads only a small piece of the video, usually about 0.5 MB and at most about 2.5 MB, then stays cached. For almost no data, upload a picture under 100 KB with the same name next to a video (`Film.mp4` and `Film.jpg`).
 - Optionally ship a shared, read-only R2 storage that is unlocked with a password.
 - Track and cancel R2 downloads, play downloaded videos offline, and optionally copy downloads to the device gallery.
 - Open videos shared from other apps.

@@ -5,6 +5,8 @@ export type R2ListedObject = {
   key: string;
   size: number;
   lastModified: number;
+  /** A small ready-made picture stored next to the video. */
+  poster?: { key: string; size: number };
 };
 
 /** The password-locked storage that ships with the app. It is read-only and never backed up. */
@@ -14,6 +16,22 @@ export const baseName = (key: string) => key.slice(key.lastIndexOf('/') + 1);
 
 /** HLS and DASH playlists are left out: each of their segments would need its own signature. */
 export const isR2Video = (key: string) => VIDEO_EXTENSIONS.test(key) && !/\.(m3u8|mpd)$/i.test(key);
+
+const POSTER_LIMIT = 100 * 1024;
+const stem = (key: string) => key.replace(/\.[^./]+$/, '');
+
+/** The videos of a listing, each with `name.jpg`, `.jpeg`, `.png` or `.webp` beside it if small. */
+export function videosWithPosters(objects: R2ListedObject[]): R2ListedObject[] {
+  const posters = new Map(
+    objects
+      .filter((o) => /\.(jpe?g|png|webp)$/i.test(o.key) && o.size > 0 && o.size <= POSTER_LIMIT)
+      .map((o) => [stem(o.key), { key: o.key, size: o.size }]),
+  );
+  return objects.filter((o) => isR2Video(o.key)).map((o) => {
+    const poster = posters.get(stem(o.key));
+    return poster ? { ...o, poster } : o;
+  });
+}
 
 /** Saved videos use r2://<storage>/<key>, so history survives the expiry of signed links. */
 export const r2Uri = (storageId: string, key: string) => `r2://${storageId}/${key.split('/').map(encodeURIComponent).join('/')}`;

@@ -66,7 +66,7 @@ export const defaultPrefs = {
   longPressSpeed: 2,
   // Network downloads
   r2DownloadsToGallery: false,
-  r2Thumbnails: true,
+  r2Thumbnails: false,
   // True once the user has chosen for themselves.
   r2ThumbnailsConfigured: false,
   // Audio and subtitles
@@ -112,8 +112,8 @@ function createStore<T>(key: string, initial: T) {
         const parsed = JSON.parse(saved);
         // Merge objects so settings added in later versions keep their defaults.
         value = Array.isArray(initial) ? parsed : ({ ...initial, ...parsed } as T);
-        // Thumbnails are now small and cached, so only an explicit choice keeps them off.
-        if (key === 'yomi.prefs' && !parsed.r2ThumbnailsConfigured) value = { ...value, r2Thumbnails: true };
+        // Thumbnails use data, so they stay off unless the user chose them.
+        if (key === 'yomi.prefs' && !parsed.r2ThumbnailsConfigured) value = { ...value, r2Thumbnails: false };
         emit();
       } catch {
         // A corrupt entry falls back to the default.
