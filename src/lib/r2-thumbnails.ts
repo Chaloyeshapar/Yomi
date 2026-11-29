@@ -10,11 +10,10 @@ import { fetch } from 'expo/fetch';
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
-import { builtinStorage } from './builtin-r2';
 import { presignR2Url } from './r2';
 import { sha256Hex } from './r2-crypto';
 import { findDownload, r2Credentials } from './r2-library';
-import { BUILTIN_R2_ID, r2Uri, type R2ListedObject } from './r2-utils';
+import { r2Uri, type R2ListedObject } from './r2-utils';
 import { thumbnailParts, TooLarge, type Part } from './thumbnail-parts';
 
 const MAX_WIDTH = 160;
@@ -23,12 +22,15 @@ const QUALITY = 0.3;
 const TIMEOUT_MS = 30_000;
 
 const memory = new Map<string, string>();
-// Not tried again until the app restarts, so a failure cannot keep using data.
-const failed = new Set<string>();
 const waiting = new Map<string, Set<(value: string | null) => void>>();
 type Job = { id: string; storageId: string; object: R2ListedObject };
 const queue: Job[] = [];
+// Keep work alive when FlatList virtualizes a row. These sets also prevent duplicate jobs
+// when a row unmounts and mounts again before its thumbnail has finished.
+const queued = new Set<string>();
+const running = new Set<string>();
 let busy = false;
+let paused = false;
 
 const folder = () => new Directory(Paths.cache, 'r2-thumbnails');
 const fileName = (id: string) => sha256Hex(id).slice(0, 32);
@@ -39,17 +41,13 @@ const markerFor = (id: string) => new File(folder(), `${fileName(id)}.skip`);
 /** What is already known on the phone, so no data is needed. */
 function saved(id: string): string | null | undefined {
   if (memory.has(id)) return memory.get(id);
-  if (failed.has(id)) return null;
   try {
     const file = fileFor(id);
     if (file.exists) {
       memory.set(id, file.uri);
       return file.uri;
     }
-    if (markerFor(id).exists) {
-      failed.add(id);
-      return null;
-    }
+    if (markerFor(id).exists) return null;
   } catch {
     // Treat as not saved.
   }
@@ -161,8 +159,8 @@ async function capture({ id, storageId, object }: Job): Promise<string> {
     try {
       await saveFrame(download?.uri ?? sample.uri, target);
     } catch (error) {
-      // The pieces arrived but hold no readable frame; fetching them again would not help.
-      markerFor(id).create({ overwrite: true });
+      // A decoder timeout can be temporary; only cache other frame/format failures permanently.
+      if (!(error instanceof Error && error.message === 'timeout')) markerFor(id).create({ overwrite: true });
       throw error;
     }
     return target.uri;
@@ -172,10 +170,13 @@ async function capture({ id, storageId, object }: Job): Promise<string> {
 }
 
 async function work() {
-  if (busy) return;
+  if (busy || paused) return;
   busy = true;
-  // Newest request first: those rows are the ones on screen now.
-  for (let job = queue.pop(); job; job = queue.pop()) {
+  // Newest request first: those rows are the ones on screen now. Stop between jobs when
+  // the list is hidden so thumbnail work does not compete with video playback.
+  for (let job = queue.pop(); job; job = paused ? undefined : queue.pop()) {
+    queued.delete(job.id);
+    running.add(job.id);
     let picture: string | null = null;
     try {
       picture = await capture(job);
@@ -183,8 +184,9 @@ async function work() {
       // The film icon stays.
     }
     if (picture) memory.set(job.id, picture);
-    // A job cut off by the shared storage locking is tried again next time.
-    else if (job.storageId !== BUILTIN_R2_ID || builtinStorage()) failed.add(job.id);
+    running.delete(job.id);
+    // Only explicit .skip markers are permanent. Network, timeout, or lock errors can retry
+    // when the row is mounted again.
     waiting.get(job.id)?.forEach((notify) => notify(picture));
     waiting.delete(job.id);
   }
@@ -193,7 +195,6 @@ async function work() {
 
 export function clearR2Thumbnails() {
   memory.clear();
-  failed.clear();
   if (folder().exists) folder().delete();
 }
 
@@ -205,24 +206,25 @@ export function useR2Thumbnail(storageId: string, object: R2ListedObject, enable
   const [result, setResult] = useState<{ id: string; picture: string | null }>();
 
   useEffect(() => {
-    if (!enabled || !load || saved(id) !== undefined) return;
+    paused = !enabled || !load;
+    if (paused || saved(id) !== undefined) return;
     const notify = (picture: string | null) => setResult({ id, picture });
     let listeners = waiting.get(id);
     if (!listeners) {
       waiting.set(id, (listeners = new Set()));
-      queue.push({ id, storageId, object });
+      if (!queued.has(id) && !running.has(id)) {
+        queue.push({ id, storageId, object });
+        queued.add(id);
+      }
     }
     listeners.add(notify);
     void work();
     return () => {
       const current = waiting.get(id);
       current?.delete(notify);
-      // Nobody is looking any more: drop it if it has not started.
-      const index = queue.findIndex((job) => job.id === id);
-      if (current && !current.size && index >= 0) {
-        queue.splice(index, 1);
-        waiting.delete(id);
-      }
+      // Keep queued work: this row may only be temporarily off-screen. Its result is cached
+      // even without a mounted listener and is ready when the row comes back.
+      if (current && !current.size) waiting.delete(id);
     };
   }, [id, storageId, object, enabled, load]);
 
