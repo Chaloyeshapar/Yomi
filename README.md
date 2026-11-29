@@ -45,6 +45,35 @@ Yomi combines an on-device video library and a gesture-driven player with playli
 - Back up and restore app data without a recovery key. The backup file holds your passwords as readable text, so keep it private.
 - Store R2 credentials and WebDAV passwords in secure storage.
 
+## Over-the-air updates
+
+Yomi uses EAS Update for JavaScript and app-config changes that are compatible with the installed native runtime. Native dependency, permission, plugin, or other native-runtime changes still require a new APK/AAB.
+
+The first release containing `expo-updates` is a **one-time migration build**. Apps installed before that release do not have the native update client or update URL and cannot be enabled remotely. Users must install this migration release once; compatible updates can then arrive without reinstalling.
+
+### Channels and runtime compatibility
+
+- `preview` builds receive the `preview` channel.
+- `production` APKs and `store` AABs receive the `production` channel.
+- Runtime compatibility follows `expo.version` through the `appVersion` policy. Bump the app version and make a new native build whenever native compatibility changes.
+- Keep `R2PASS` and all four `R2_*` variables at **Sensitive** visibility in the matching EAS environment. Do not use Secret visibility: EAS Update needs to resolve the dynamic app config locally, and Secret variables are not readable by the CLI.
+
+Publish a preview update:
+
+```bash
+npm run update:preview -- --message "Describe the update"
+```
+
+Publish a production update:
+
+```bash
+npm run update:production -- --message "Describe the update"
+```
+
+For shared R2 credential changes, update all five variables in the EAS `production` environment first, then publish a production update. The update contains the encrypted build-time configuration; it does not expose plaintext R2 credentials in source control. This is an interim migration mechanism, not a replacement for server-side authorization: the encrypted payload can still be attacked offline if someone obtains the app/update data. The planned Cloudflare Worker migration will remove shared R2 API credentials from the mobile app.
+
+Test OTA updates on a preview build before production. Updates are downloaded in the background and normally take effect after the app is restarted. Never publish an update that requires native modules or native configuration absent from the target runtime.
+
 ## Shared R2 storage (optional)
 
 A build can include one R2 storage that asks for a password every time it is opened, under **Network → Cloudflare R2 storage → Shared storage**. Users can always add their own storage as well.
