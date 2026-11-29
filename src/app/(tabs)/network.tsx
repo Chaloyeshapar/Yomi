@@ -261,7 +261,7 @@ export default function NetworkScreen() {
           icon="images-outline"
           title="Show video thumbnails"
           subtitle={prefs.r2Thumbnails
-            ? 'On · Uses up to 1 MB for each new video, once'
+            ? 'On · Uses up to 0.5 MB for each new video, once'
             : 'Off · No data is used for pictures'}
           onPress={flipR2Thumbnails}
           right={<Toggle value={prefs.r2Thumbnails} onChange={flipR2Thumbnails} label="Show R2 video thumbnails" />}

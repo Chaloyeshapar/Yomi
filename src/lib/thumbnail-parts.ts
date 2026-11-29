@@ -4,7 +4,7 @@
  */
 
 /** The most one thumbnail may download. A video needing more keeps its film icon. */
-export const BUDGET = 1024 * 1024;
+export const BUDGET = 500_000;
 const HEAD_BYTES = 16 * 1024;
 const PEEK_BYTES = 4 * 1024;
 /** A little past the first frame, which some decoders want to see. */
