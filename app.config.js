@@ -1,8 +1,22 @@
 const { sealR2FromEnv } = require('./scripts/seal-r2');
 
-/** Everything lives in app.json; this only adds the encrypted shared R2 storage. */
+/**
+ * Keep native compatibility tied to the app version. Bump expo.version whenever
+ * a change requires a new native binary; JavaScript/config-only changes can use EAS Update.
+ */
 module.exports = ({ config }) => {
   const builtinR2 = sealR2FromEnv(process.env);
-  // Left out entirely when unset: Expo would turn a null into an empty object.
-  return builtinR2 ? { ...config, extra: { ...config.extra, builtinR2 } } : config;
+  const projectId = config.extra?.eas?.projectId;
+
+  return {
+    ...config,
+    runtimeVersion: { policy: 'appVersion' },
+    updates: {
+      ...config.updates,
+      url: `https://u.expo.dev/${projectId}`,
+      checkAutomatically: 'ON_LOAD',
+      fallbackToCacheTimeout: 0,
+    },
+    ...(builtinR2 ? { extra: { ...config.extra, builtinR2 } } : {}),
+  };
 };
