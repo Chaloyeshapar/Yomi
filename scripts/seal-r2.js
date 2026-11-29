@@ -1,6 +1,7 @@
 /**
- * Build-time only: encrypts the shared R2 credentials with the R2PASS password, so neither
- * the keys nor the password are written into git or readable inside the built app.
+ * Expo config-time helper: encrypts shared R2 credentials with R2PASS. Expo resolves this config
+ * during both EAS Build and EAS Update, allowing R2PASS to be rotated through an OTA update.
+ * Neither the plaintext password nor plaintext keys are written into the update manifest.
  */
 const { createCipheriv, pbkdf2Sync, randomBytes } = require('node:crypto');
 
@@ -22,7 +23,7 @@ function sealR2(credentials, password) {
   return { salt: salt.toString('hex'), iterations: ITERATIONS, data: sealed.toString('base64') };
 }
 
-/** Returns null, with a build warning, unless every variable is set. */
+/** Returns null, with a config warning, unless every variable is set. */
 function sealR2FromEnv(env) {
   const password = (env.R2PASS ?? '').trim();
   const credentials = Object.fromEntries(Object.entries(VARIABLES).map(([field, name]) => [field, (env[name] ?? '').trim()]));
@@ -30,7 +31,7 @@ function sealR2FromEnv(env) {
   if (!password) missing.unshift('R2PASS');
   if (missing.length) {
     // Say nothing when the feature is not being used at all.
-    if (missing.length <= Object.keys(VARIABLES).length) console.warn(`Shared R2 storage is left out of this build. Missing: ${missing.join(', ')}`);
+    if (missing.length <= Object.keys(VARIABLES).length) console.warn(`Shared R2 storage is left out of this config. Missing: ${missing.join(', ')}`);
     return null;
   }
   if (password.length < 12) console.warn('R2PASS is short and could be guessed from the app file. Use 16 or more digits.');

@@ -45,6 +45,43 @@ Yomi combines an on-device video library and a gesture-driven player with playli
 - Back up and restore app data without a recovery key. The backup file holds your passwords as readable text, so keep it private.
 - Store R2 credentials and WebDAV passwords in secure storage.
 
+## Over-the-air updates
+
+Yomi uses EAS Update to deliver JavaScript, assets, and dynamic app-config changes that are compatible with the installed native runtime. Native dependency, permission, plugin, or other native-runtime changes still require a new APK/AAB.
+
+The first build you distribute should include `expo-updates` and this EAS configuration. Since no earlier Yomi builds have been distributed, there is no separate migration build to prepare: make the first public build OTA-ready from the start.
+
+### Rotate the shared R2 password with OTA
+
+The shared R2 credentials are encrypted by `scripts/seal-r2.js` whenever Expo resolves `app.config.js`. That happens during both EAS Build and EAS Update. The encrypted value is placed in `Constants.expoConfig.extra.builtinR2`, which the app reads when the shared storage is unlocked.
+
+To change only the shared password:
+
+1. In the Expo project's **production** environment variables, change `R2PASS` to the new password. Keep `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` unchanged.
+2. Keep all five variables at **Sensitive** visibility. Do not use **Secret** visibility: EAS Update must be able to resolve the local dynamic app config.
+3. Publish the production update:
+
+   ```bash
+   npm run update:production -- --message "Rotate shared R2 password"
+   ```
+
+4. Open Yomi with internet access so it can download the update, then restart the app to apply it. The shared storage will now accept the new `R2PASS`; the previous password will no longer decrypt the shared credentials.
+
+The update does not contain the plaintext `R2PASS`. Expo uses it as the encryption password while generating a fresh encrypted payload for the same four R2 settings. No new APK/AAB is needed for a password-only change. The installed build must, however, have been built with `expo-updates` and the production channel configured.
+
+For testing, change `R2PASS` in the EAS `preview` environment and publish with:
+
+```bash
+npm run update:preview -- --message "Test shared R2 password rotation"
+```
+
+### OTA compatibility
+
+- `preview` builds receive the `preview` channel.
+- `production` APKs and `store` AABs receive the `production` channel.
+- Runtime compatibility follows `expo.version` through the `appVersion` policy. Bump the app version and make a new native build whenever native compatibility changes.
+- Updates are downloaded in the background and normally take effect after the app is restarted. Never publish an update that requires native modules or native configuration absent from the target runtime.
+
 ## Shared R2 storage (optional)
 
 A build can include one R2 storage that asks for a password every time it is opened, under **Network → Cloudflare R2 storage → Shared storage**. Users can always add their own storage as well.
@@ -59,9 +96,9 @@ Create these environment variables on [expo.dev](https://expo.dev) (project → 
 | `R2_ACCESS_KEY_ID` | R2 access key ID |
 | `R2_SECRET_ACCESS_KEY` | R2 secret access key |
 
-Then make a new build. For local development, put the same lines in `.env.local` (ignored by git). Do not prefix them with `EXPO_PUBLIC_`.
+Set these variables in each EAS environment used for a build or OTA update, with **Sensitive** visibility. The initial APK/AAB embeds the encrypted shared-storage configuration. After that build is OTA-enabled, changing only `R2PASS` in the matching EAS environment and publishing an update rotates the unlock password without rebuilding. For local development, put the same lines in `.env.local` (ignored by git). Do not prefix them with `EXPO_PUBLIC_`.
 
-The credentials are encrypted with the password at build time; neither is written into git or readable in the app. Know the limits:
+The credentials are encrypted with the configured password whenever Expo resolves the app config for a build or OTA update; neither plaintext password nor plaintext keys are written into git or the update manifest. Know the limits:
 
 - Someone with the app file can try passwords offline, so a short number is easy to break.
 - Anyone who knows the password can extract the keys. Use an R2 token limited to this bucket with **Object Read only** permission.
