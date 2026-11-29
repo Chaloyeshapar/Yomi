@@ -23,7 +23,7 @@ function sealR2(credentials, password) {
   return { salt: salt.toString('hex'), iterations: ITERATIONS, data: sealed.toString('base64') };
 }
 
-/** Returns null, with a build warning, unless every variable is set. */
+/** Returns null, with a config warning, unless every variable is set. */
 function sealR2FromEnv(env) {
   const password = (env.R2PASS ?? '').trim();
   const credentials = Object.fromEntries(Object.entries(VARIABLES).map(([field, name]) => [field, (env[name] ?? '').trim()]));
