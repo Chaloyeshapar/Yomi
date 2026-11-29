@@ -47,3 +47,39 @@ test('changing only R2PASS re-encrypts the same shared R2 credentials for OTA', 
   assert.equal(JSON.stringify(rotatedConfig).includes(newPassword), false);
   assert.equal(JSON.stringify(rotatedConfig).includes(credentials.secretAccessKey), false);
 });
+
+test('the dynamic Expo config publishes the freshly sealed R2 payload in the OTA config', () => {
+  const createAppConfig = require('../app.config.js') as (input: { config: Record<string, unknown> }) => Record<string, any>;
+  const names = ['R2PASS', 'R2_ACCOUNT_ID', 'R2_BUCKET', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY'];
+  const previous = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  const values = {
+    R2PASS: 'ota-rotation-test-password',
+    R2_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+    R2_BUCKET: 'yomi-shared',
+    R2_ACCESS_KEY_ID: 'test-access-key-id',
+    R2_SECRET_ACCESS_KEY: 'test-secret-access-key',
+  };
+
+  try {
+    Object.assign(process.env, values);
+    const config = createAppConfig({
+      config: {
+        version: '1.3.0',
+        extra: { eas: { projectId: '34a1ae09-fae8-4093-82db-b4440c0393cc' }, retained: true },
+      },
+    });
+
+    assert.equal(config.runtimeVersion.policy, 'appVersion');
+    assert.equal(config.updates.url, 'https://u.expo.dev/34a1ae09-fae8-4093-82db-b4440c0393cc');
+    assert.equal(config.updates.checkAutomatically, 'ON_LOAD');
+    assert.equal(config.extra.retained, true);
+    assert.ok(config.extra.builtinR2.data);
+    assert.equal(JSON.stringify(config.extra.builtinR2).includes(values.R2PASS), false);
+    assert.equal(JSON.stringify(config.extra.builtinR2).includes(values.R2_SECRET_ACCESS_KEY), false);
+  } finally {
+    for (const name of names) {
+      if (previous[name] === undefined) delete process.env[name];
+      else process.env[name] = previous[name];
+    }
+  }
+});
