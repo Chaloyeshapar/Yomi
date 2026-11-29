@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { forgetSavedBuiltinR2 } from '../lib/builtin-r2';
 import { useLibrarySync } from '../lib/library';
 import { tidyDownloads } from '../lib/r2-library';
 import { hydrateStores } from '../lib/store';
@@ -39,6 +40,7 @@ export default function RootLayout() {
   useEffect(() => {
     hydrateStores().finally(() => {
       tidyDownloads();
+      void forgetSavedBuiltinR2();
       setReady(true);
       SplashScreen.hideAsync();
     });

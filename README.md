@@ -33,7 +33,7 @@ Yomi combines an on-device video library and a gesture-driven player with playli
 - Create playlists and keep watch history.
 - Play a video from a URL.
 - Browse and stream from WebDAV servers.
-- Connect Cloudflare R2 buckets to list, stream, download, rename, and delete videos, with optional thumbnails (off by default). Each one downloads only a small piece of the video, usually about 0.5 MB and at most about 2.5 MB, then stays cached. For almost no data, upload a picture under 100 KB with the same name next to a video (`Film.mp4` and `Film.jpg`).
+- Connect Cloudflare R2 buckets to list, stream, download, rename, and delete videos, with optional thumbnails (off by default). Each one downloads only the video's index and first frame, never more than 256 KB, then stays cached. Videos that need more keep the film icon. For almost no data, upload a picture under 100 KB with the same name next to a video (`Film.mp4` and `Film.jpg`).
 - Optionally ship a shared, read-only R2 storage that is unlocked with a password.
 - Track and cancel R2 downloads, play downloaded videos offline, and optionally copy downloads to the device gallery.
 - Open videos shared from other apps.
@@ -47,7 +47,7 @@ Yomi combines an on-device video library and a gesture-driven player with playli
 
 ## Shared R2 storage (optional)
 
-A build can include one R2 storage that people unlock with a password under **Network → Cloudflare R2 storage → Shared storage**. Users can always add their own storage as well.
+A build can include one R2 storage that asks for a password every time it is opened, under **Network → Cloudflare R2 storage → Shared storage**. Users can always add their own storage as well.
 
 Create these environment variables on [expo.dev](https://expo.dev) (project → Environment variables) for each environment you build (`development`, `preview`, `production`), with **Sensitive** visibility:
 
@@ -66,7 +66,7 @@ The credentials are encrypted with the password at build time; neither is writte
 - Someone with the app file can try passwords offline, so a short number is easy to break.
 - Anyone who knows the password can extract the keys. Use an R2 token limited to this bucket with **Object Read only** permission.
 - The app hides rename and delete for this storage, but only the token permission actually enforces that.
-- Phones that already unlocked it keep the keys. To shut them out, replace the R2 token in Cloudflare.
+- The keys are not saved on the phone. History and playlist entries from it play only while it is open; downloads stay playable.
 
 Never commit R2 keys to this repository.
 

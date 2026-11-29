@@ -5,6 +5,7 @@ import { ActivityIndicator, Alert, FlatList, RefreshControl, View } from 'react-
 import { Card, LayoutButton, useColumns } from '../../components/layout';
 import { R2Thumbnail } from '../../components/r2-thumbnail';
 import { Button, Empty, IconButton, Prompt, Row } from '../../components/ui';
+import { builtinStorage, lockBuiltinR2 } from '../../lib/builtin-r2';
 import { formatSize } from '../../lib/format';
 import { play } from '../../lib/play';
 import { listR2Videos } from '../../lib/r2';
@@ -20,7 +21,8 @@ const message = (cause: unknown) => (cause instanceof Error ? cause.message : St
 export default function R2StorageScreen() {
   const colors = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const storage = r2Store.use().find((item) => item.id === id);
+  const added = r2Store.use().find((item) => item.id === id);
+  const storage = id === BUILTIN_R2_ID ? builtinStorage() : added;
   const downloads = r2DownloadsStore.use();
   const active = useActiveDownloads();
   const columns = useColumns('r2');
@@ -46,8 +48,14 @@ export default function R2StorageScreen() {
 
   useEffect(() => { void load(); }, [load]);
 
+  // Leaving the shared storage locks it. The player opens on top, so playback is unaffected.
+  useEffect(() => {
+    if (id !== BUILTIN_R2_ID) return;
+    return lockBuiltinR2;
+  }, [id]);
+
   if (!storage) {
-    return <Empty icon="cloud-offline-outline" title="Storage not found" detail="This R2 connection may have been removed.">
+    return <Empty icon="cloud-offline-outline" title={id === BUILTIN_R2_ID ? 'Storage is locked' : 'Storage not found'} detail={id === BUILTIN_R2_ID ? 'Open it from Network and enter the password.' : 'This R2 connection may have been removed.'}>
       <Button label="Back to Network" onPress={() => router.back()} />
     </Empty>;
   }

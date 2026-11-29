@@ -6,13 +6,19 @@ import * as SecureStore from 'expo-secure-store';
 import { useSyncExternalStore } from 'react';
 import { Alert } from 'react-native';
 
+import { builtinCredentials } from './builtin-r2';
 import { deleteR2Object, presignR2Url, renameR2Object, type R2Credentials } from './r2';
-import { baseName, localFileName, r2Uri, renamedKey, type R2ListedObject } from './r2-utils';
+import { baseName, BUILTIN_R2_ID, localFileName, r2Uri, renamedKey, type R2ListedObject } from './r2-utils';
 import { r2AccessKeyKey, r2SecretKeyKey } from './secrets';
 import { forgetHistory, newId, playbackStore, prefsStore, r2DownloadsStore, r2Store, renameItem } from './store';
 import type { R2Connection, R2Download } from './types';
 
 export async function r2Credentials(storageId: string): Promise<R2Credentials> {
+  if (storageId === BUILTIN_R2_ID) {
+    const credentials = builtinCredentials();
+    if (!credentials) throw new Error('Open Shared storage and enter the password to play this.');
+    return credentials;
+  }
   const storage = r2Store.get().find((item) => item.id === storageId);
   if (!storage) throw new Error('This R2 storage was removed from Yomi.');
   // Keys restored from another phone's backup cannot be decrypted.
@@ -190,7 +196,8 @@ export async function removeDownload(download: R2Download): Promise<boolean> {
   if (file.exists) file.delete();
   r2DownloadsStore.set((list) => list.filter((item) => item.id !== download.id));
   // Older history entries point straight at the file that is now gone.
-  const gone = r2Store.get().some((storage) => storage.id === download.storageId) ? null : r2Uri(download.storageId, download.key);
+  const kept = download.storageId === BUILTIN_R2_ID || r2Store.get().some((storage) => storage.id === download.storageId);
+  const gone = kept ? null : r2Uri(download.storageId, download.key);
   forgetHistory((uri) => uri === download.uri || uri === gone);
   return galleryRemoved;
 }

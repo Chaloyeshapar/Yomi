@@ -135,6 +135,7 @@ function UnlockR2({ onClose }: { onClose: () => void }) {
     try {
       await unlockBuiltinR2(password);
       onClose();
+      router.push({ pathname: '/r2/[id]', params: { id: BUILTIN_R2_ID } });
     } catch (error) {
       Alert.alert('Could not unlock', error instanceof Error ? error.message : String(error));
       setBusy(false);
@@ -142,11 +143,11 @@ function UnlockR2({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Sheet visible title="Unlock shared storage" onClose={onClose}>
-      <Text style={{ color: colors.muted, fontSize: 13, paddingHorizontal: 16 }}>Enter the access password. You only need to do this once on this phone.</Text>
+    <Sheet visible title="Open shared storage" onClose={onClose}>
+      <Text style={{ color: colors.muted, fontSize: 13, paddingHorizontal: 16 }}>Enter the access password. It is asked every time you open this storage.</Text>
       <Field label="Password" secureTextEntry keyboardType="number-pad" value={password} onChangeText={setPassword} onSubmitEditing={unlock} editable={!busy} autoFocus />
       <View style={{ padding: 16 }}>
-        <Button label={busy ? 'Unlocking…' : 'Unlock'} onPress={() => void unlock()} />
+        <Button label={busy ? 'Opening…' : 'Open'} onPress={() => void unlock()} />
       </View>
     </Sheet>
   );
@@ -161,7 +162,7 @@ export default function NetworkScreen() {
   const [dialog, setDialog] = useState<'stream' | 'server' | 'r2' | 'unlock' | null>(null);
   const columns = useColumns('network');
   const grid = columns > 1;
-  const locked = hasBuiltinR2() && !r2Connections.some((storage) => storage.id === BUILTIN_R2_ID);
+  const shared = hasBuiltinR2();
   const flipR2Thumbnails = () => setPrefs({ r2Thumbnails: !prefs.r2Thumbnails });
 
   const forget = (id: string, name: string) =>
@@ -177,10 +178,10 @@ export default function NetworkScreen() {
     ]);
 
   const forgetR2 = (id: string, name: string) =>
-    Alert.alert(id === BUILTIN_R2_ID ? 'Lock shared storage?' : 'Remove R2 storage?', `${name}\n\nFiles in R2 and offline downloads are kept.`, [
+    Alert.alert('Remove R2 storage?', `${name}\n\nFiles in R2 and offline downloads are kept.`, [
       { text: 'Cancel', style: 'cancel' },
       {
-        text: id === BUILTIN_R2_ID ? 'Lock' : 'Remove', style: 'destructive',
+        text: 'Remove', style: 'destructive',
         onPress: () => void removeStorage(id).catch((error) => Alert.alert('Could not remove storage', String(error?.message ?? error))),
       },
     ]);
@@ -224,11 +225,11 @@ export default function NetworkScreen() {
           </Cards>
           <SectionTitle>Cloudflare R2 storage</SectionTitle>
           <Cards>
-            {locked && <Card columns={columns} icon="lock-closed" iconColor="#F38020" title="Shared storage" subtitle="Password needed" onPress={() => setDialog('unlock')} />}
+            {shared && <Card columns={columns} icon="lock-closed" iconColor="#F38020" title="Shared storage" subtitle="Password needed" onPress={() => setDialog('unlock')} />}
             {r2Connections.map((storage) => (
               <Card key={storage.id} columns={columns} icon="cloud" iconColor="#F38020" title={storage.name} subtitle={storage.bucket}
                 onPress={() => openR2(storage.id)}
-                actions={<IconButton icon={storage.id === BUILTIN_R2_ID ? 'lock-closed-outline' : 'trash-outline'} label={`Remove ${storage.name}`} onPress={() => forgetR2(storage.id, storage.name)} />} />
+                actions={<IconButton icon="trash-outline" label={`Remove ${storage.name}`} onPress={() => forgetR2(storage.id, storage.name)} />} />
             ))}
             <Card columns={columns} icon="add" iconColor="#34C759" title="Add R2 storage" onPress={() => setDialog('r2')} />
           </Cards>
@@ -244,12 +245,12 @@ export default function NetworkScreen() {
             <Row icon="add" iconColor="#34C759" title="Add server" onPress={() => setDialog('server')} />
           </Group>
           <Group title="Cloudflare R2 storage">
-            {locked && <Row icon="lock-closed" iconColor="#F38020" title="Shared storage" subtitle="Enter the password to use it" chevron onPress={() => setDialog('unlock')} />}
+            {shared && <Row icon="lock-closed" iconColor="#F38020" title="Shared storage" subtitle="Enter the password to use it" chevron onPress={() => setDialog('unlock')} />}
             {r2Connections.map((storage) => (
               <Row key={storage.id} icon="cloud" iconColor="#F38020" title={storage.name}
                 subtitle={`${storage.bucket} · Cloudflare R2`} chevron
                 onPress={() => openR2(storage.id)}
-                right={<IconButton icon={storage.id === BUILTIN_R2_ID ? 'lock-closed-outline' : 'trash-outline'} label={`Remove ${storage.name}`} onPress={() => forgetR2(storage.id, storage.name)} />} />
+                right={<IconButton icon="trash-outline" label={`Remove ${storage.name}`} onPress={() => forgetR2(storage.id, storage.name)} />} />
             ))}
             <Row icon="add" iconColor="#34C759" title="Add R2 storage" onPress={() => setDialog('r2')} />
           </Group>
@@ -260,7 +261,7 @@ export default function NetworkScreen() {
           icon="images-outline"
           title="Show video thumbnails"
           subtitle={prefs.r2Thumbnails
-            ? 'On · Uses about 0.5–2.5 MB for each new video, once'
+            ? 'On · Uses up to 256 KB for each new video, once'
             : 'Off · No data is used for pictures'}
           onPress={flipR2Thumbnails}
           right={<Toggle value={prefs.r2Thumbnails} onChange={flipR2Thumbnails} label="Show R2 video thumbnails" />}

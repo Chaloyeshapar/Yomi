@@ -1,13 +1,14 @@
-/** The shared R2 storage that ships with the app, locked behind the R2PASS password. */
+/** The shared R2 storage that ships with the app. Opening it always needs the R2PASS password. */
 import Constants from 'expo-constants';
 import { AESEncryptionKey, AESSealedData, aesDecryptAsync } from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 
-import { testR2Connection, type R2Credentials } from './r2';
+import type { R2Credentials } from './r2';
 import { bytesToHex, pbkdf2Sha256 } from './r2-crypto';
 import { BUILTIN_R2_ID } from './r2-utils';
 import { r2AccessKeyKey, r2SecretKeyKey } from './secrets';
 import { r2Store } from './store';
+import type { R2Connection } from './types';
 
 type Sealed = { salt: string; iterations: number; data: string };
 
@@ -31,12 +32,25 @@ async function open(password: string): Promise<R2Credentials> {
   }
 }
 
-/** Checks the password, then saves the storage like any other R2 connection. */
+// Held in memory only: nothing about the unlocked storage is ever saved.
+let session: { storage: R2Connection; credentials: R2Credentials } | null = null;
+
+export const builtinStorage = () => session?.storage;
+export const builtinCredentials = () => session?.credentials;
+
+/** Checks the password and opens the storage until `lockBuiltinR2`. */
 export async function unlockBuiltinR2(password: string): Promise<void> {
   const credentials = await open(password.trim());
-  await testR2Connection(credentials);
-  await SecureStore.setItemAsync(r2AccessKeyKey(BUILTIN_R2_ID), credentials.accessKeyId);
-  await SecureStore.setItemAsync(r2SecretKeyKey(BUILTIN_R2_ID), credentials.secretAccessKey);
-  const storage = { id: BUILTIN_R2_ID, name: 'Shared storage', accountId: credentials.accountId, bucket: credentials.bucket };
-  r2Store.set((list) => [storage, ...list.filter((item) => item.id !== BUILTIN_R2_ID)]);
+  const { accountId, bucket } = credentials;
+  session = { storage: { id: BUILTIN_R2_ID, name: 'Shared storage', accountId, bucket }, credentials };
+}
+
+export function lockBuiltinR2() {
+  session = null;
+}
+
+/** Earlier builds saved the keys after one unlock. Remove them. */
+export async function forgetSavedBuiltinR2() {
+  r2Store.set((list) => list.filter((item) => item.id !== BUILTIN_R2_ID));
+  await Promise.all([r2AccessKeyKey, r2SecretKeyKey].map((key) => SecureStore.deleteItemAsync(key(BUILTIN_R2_ID)).catch(() => {})));
 }

@@ -3,40 +3,69 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { videosWithPosters } from '../src/lib/r2-utils';
-import { HEAD_BYTES, INDEX_LIMIT, thumbnailParts } from '../src/lib/thumbnail-parts';
+import { BUDGET, thumbnailParts, TooLarge } from '../src/lib/thumbnail-parts';
 
-const box = (type: string, size: number) => {
+const box = (type: string, body: Buffer | number) => {
+  const content = typeof body === 'number' ? Buffer.alloc(body) : body;
   const header = Buffer.alloc(8);
-  header.writeUInt32BE(size);
+  header.writeUInt32BE(content.length + 8);
   header.write(type, 4);
-  return Buffer.concat([header, Buffer.alloc(size - 8)]);
+  return Buffer.concat([header, content]);
 };
+const words = (...values: number[]) => {
+  const buffer = Buffer.alloc(values.length * 4);
+  values.forEach((value, i) => buffer.writeUInt32BE(value, i * 4));
+  return buffer;
+};
+const index = (offset: number, size: number, padding = 0) => {
+  const handler = Buffer.concat([words(0, 0), Buffer.from('vide'), Buffer.alloc(12)]);
+  const table = box('stbl', Buffer.concat([box('stsz', words(0, 0, 1, size)), box('stco', words(0, 1, offset))]));
+  const track = box('trak', box('mdia', Buffer.concat([box('hdlr', handler), box('minf', table)])));
+  return box('moov', Buffer.concat([track, box('free', padding)]));
+};
+const ftyp = box('ftyp', 16);
 
 async function fetched(file: Buffer) {
   let total = 0;
-  const parts = await thumbnailParts(file.length, async (offset, length) => {
+  const read = async (offset: number, length: number) => {
     total += length;
     return file.subarray(offset, offset + length);
+  };
+  const parts = await thumbnailParts(file.length, read).catch((error) => {
+    assert.ok(error instanceof TooLarge);
+    return null;
   });
   return { parts, total };
 }
 
-test('a large video costs only its start when the index is at the front', async () => {
-  const { total } = await fetched(Buffer.concat([box('ftyp', 24), box('moov', 40_000), box('mdat', 20_000_000)]));
-  assert.equal(total, HEAD_BYTES);
+/** The pieces must rebuild the first frame exactly. */
+function holds(parts: { offset: number; bytes: Uint8Array }[], file: Buffer, offset: number, size: number) {
+  const copy = Buffer.alloc(file.length);
+  parts.forEach((part) => copy.set(part.bytes, part.offset));
+  assert.deepEqual(copy.subarray(offset, offset + size), file.subarray(offset, offset + size));
+}
+
+test('downloads only the index and the first frame, wherever the index is', async () => {
+  const media = Buffer.alloc(2_000_000, 7);
+  const start = ftyp.length + index(0, 0).length + 8;
+  const front = Buffer.concat([ftyp, index(start, 30_000), box('mdat', media)]);
+  const end = Buffer.concat([ftyp, box('mdat', media), index(ftyp.length + 8, 30_000, 40_000)]);
+  for (const [file, offset] of [[front, start], [end, ftyp.length + 8]] as const) {
+    const { parts, total } = await fetched(file);
+    assert.ok(total < 100_000, `fetched ${total}`);
+    holds(parts!, file, offset, 30_000);
+  }
 });
 
-test('an index at the end is fetched on its own, not the video before it', async () => {
-  const file = Buffer.concat([box('ftyp', 24), box('mdat', 20_000_000), box('moov', 300_000)]);
-  const { parts, total } = await fetched(file);
-  assert.ok(total <= HEAD_BYTES + 300_000);
-  const last = parts[parts.length - 1];
-  assert.equal(last.offset + last.bytes.length, file.length);
-});
-
-test('an oversized index is refused, and other formats take only the start', async () => {
-  await assert.rejects(fetched(Buffer.concat([box('ftyp', 24), box('mdat', 1_000_000), box('moov', INDEX_LIMIT + 1)])));
-  assert.equal((await fetched(Buffer.alloc(20_000_000))).total, HEAD_BYTES);
+test('never goes over the data limit', async () => {
+  const hugeFrame = Buffer.concat([ftyp, index(5000, BUDGET), box('mdat', 2_000_000)]);
+  const hugeIndex = Buffer.concat([ftyp, box('mdat', 1_000_000), index(40, 10, BUDGET)]);
+  for (const file of [hugeFrame, hugeIndex]) {
+    const { parts, total } = await fetched(file);
+    assert.equal(parts, null);
+    assert.ok(total <= BUDGET);
+  }
+  assert.equal((await fetched(Buffer.alloc(2_000_000))).total, BUDGET);
 });
 
 test('matches small pictures to videos of the same name', () => {

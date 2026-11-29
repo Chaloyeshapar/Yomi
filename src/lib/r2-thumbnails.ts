@@ -10,15 +10,16 @@ import { fetch } from 'expo/fetch';
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
+import { builtinStorage } from './builtin-r2';
 import { presignR2Url } from './r2';
 import { sha256Hex } from './r2-crypto';
 import { findDownload, r2Credentials } from './r2-library';
-import { r2Uri, type R2ListedObject } from './r2-utils';
-import { thumbnailParts, type Part } from './thumbnail-parts';
+import { BUILTIN_R2_ID, r2Uri, type R2ListedObject } from './r2-utils';
+import { thumbnailParts, TooLarge, type Part } from './thumbnail-parts';
 
-const MAX_WIDTH = 256;
-const MAX_HEIGHT = 160;
-const QUALITY = 0.4;
+const MAX_WIDTH = 160;
+const MAX_HEIGHT = 100;
+const QUALITY = 0.3;
 const TIMEOUT_MS = 30_000;
 
 const memory = new Map<string, string>();
@@ -33,7 +34,7 @@ const folder = () => new Directory(Paths.cache, 'r2-thumbnails');
 const fileName = (id: string) => sha256Hex(id).slice(0, 32);
 const fileFor = (id: string) => new File(folder(), `${fileName(id)}.jpg`);
 // Marks a video whose first frame cannot be read, so it is never downloaded again.
-const markerFor = (id: string) => new File(folder(), `${fileName(id)}.none`);
+const markerFor = (id: string) => new File(folder(), `${fileName(id)}.skip`);
 
 /** What is already known on the phone, so no data is needed. */
 function saved(id: string): string | null | undefined {
@@ -149,7 +150,13 @@ async function capture({ id, storageId, object }: Job): Promise<string> {
   try {
     if (!download) {
       const url = presignR2Url(await r2Credentials(storageId), object.key);
-      writeParts(sample, await thumbnailParts(object.size, (offset, length) => readRange(url, offset, length)));
+      try {
+        writeParts(sample, await thumbnailParts(object.size, (offset, length) => readRange(url, offset, length)));
+      } catch (error) {
+        // Remember videos over the data limit so even their start is not fetched again.
+        if (error instanceof TooLarge) markerFor(id).create({ overwrite: true });
+        throw error;
+      }
     }
     try {
       await saveFrame(download?.uri ?? sample.uri, target);
@@ -176,7 +183,8 @@ async function work() {
       // The film icon stays.
     }
     if (picture) memory.set(job.id, picture);
-    else failed.add(job.id);
+    // A job cut off by the shared storage locking is tried again next time.
+    else if (job.storageId !== BUILTIN_R2_ID || builtinStorage()) failed.add(job.id);
     waiting.get(job.id)?.forEach((notify) => notify(picture));
     waiting.delete(job.id);
   }

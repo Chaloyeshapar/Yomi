@@ -297,8 +297,7 @@ async function restoreFullBackup(input: unknown): Promise<void> {
     history: validHistory(data.history),
     searches: Array.isArray(data.searches) ? data.searches.filter(isString) : [],
     connections,
-    // Keep the shared storage if it is unlocked on this phone.
-    r2Connections: [...r2Store.get().filter((storage) => storage.id === BUILTIN_R2_ID), ...r2Connections],
+    r2Connections,
   };
 
   const previous = {
