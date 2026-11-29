@@ -70,6 +70,10 @@ The credentials are encrypted with the password at build time; neither is writte
 
 Never commit R2 keys to this repository.
 
+## App size
+
+Android builds include only the ARM processor types (`armeabi-v7a` and `arm64-v8a`), which keeps the APK small. To run on an x86 emulator, add `x86_64` to `buildArchs` in `app.json` for that build.
+
 ## Requirements
 
 - Node.js and npm.
