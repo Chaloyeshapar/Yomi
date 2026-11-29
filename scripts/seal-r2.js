@@ -34,6 +34,7 @@ function sealR2FromEnv(env) {
     if (missing.length <= Object.keys(VARIABLES).length) console.warn(`Shared R2 storage is left out of this config. Missing: ${missing.join(', ')}`);
     return null;
   }
+  if (!/^\d+$/.test(password)) console.warn('R2PASS should be digits only: the app asks for it with a number keypad.');
   if (password.length < 12) console.warn('R2PASS is short and could be guessed from the app file. Use 16 or more digits.');
   return sealR2(credentials, password);
 }

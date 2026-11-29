@@ -98,7 +98,7 @@ export const sections: Record<string, { title: string; summary: string; icon: Ic
   network: {
     title: 'Network & downloads', summary: 'Cloud storage and offline downloads', icon: 'cloud', color: '#007AFF',
     settings: [
-      toggle('r2Thumbnails', 'Show R2 video thumbnails', 'Uses data: at most 256 KB for each new video on screen, once, and often much less. Turn off to use none.'),
+      toggle('r2Thumbnails', 'Show R2 video thumbnails', 'Uses data: at most 0.5 MB for each new video on screen, once, and often much less. Turn off to use none.'),
       toggle('r2DownloadsToGallery', 'Also add new downloads to device Gallery', 'New downloads are always kept inside Yomi for offline playback. Turn this on to also save a copy to the system gallery.'),
     ],
   },

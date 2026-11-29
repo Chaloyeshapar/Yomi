@@ -10,37 +10,40 @@ import { fetch } from 'expo/fetch';
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
+import { builtinStorage } from './builtin-r2';
 import { presignR2Url } from './r2';
 import { sha256Hex } from './r2-crypto';
 import { findDownload, r2Credentials } from './r2-library';
-import { r2Uri, type R2ListedObject } from './r2-utils';
-import { thumbnailParts, TooLarge, type Part } from './thumbnail-parts';
+import { BUILTIN_R2_ID, r2Uri, type R2ListedObject } from './r2-utils';
+import { BUDGET, thumbnailParts, TooLarge, type Part } from './thumbnail-parts';
 
 const MAX_WIDTH = 160;
 const MAX_HEIGHT = 100;
 const QUALITY = 0.3;
 const TIMEOUT_MS = 30_000;
+/** Each try can use data, so a video that keeps failing is left alone until a restart. */
+const MAX_TRIES = 2;
 
 const memory = new Map<string, string>();
 const waiting = new Map<string, Set<(value: string | null) => void>>();
 type Job = { id: string; storageId: string; object: R2ListedObject };
 const queue: Job[] = [];
-// Keep work alive when FlatList virtualizes a row. These sets also prevent duplicate jobs
-// when a row unmounts and mounts again before its thumbnail has finished.
-const queued = new Set<string>();
-const running = new Set<string>();
+const failures = new Map<string, number>();
+// The job being read now, so a row that comes back does not queue it a second time.
+let running = '';
 let busy = false;
-let paused = false;
 
 const folder = () => new Directory(Paths.cache, 'r2-thumbnails');
 const fileName = (id: string) => sha256Hex(id).slice(0, 32);
 const fileFor = (id: string) => new File(folder(), `${fileName(id)}.jpg`);
-// Marks a video whose first frame cannot be read, so it is never downloaded again.
-const markerFor = (id: string) => new File(folder(), `${fileName(id)}.skip`);
+// Marks a video with no readable frame within the data limit, so it is not downloaded
+// again. A different limit gives those videos another chance.
+const markerFor = (id: string) => new File(folder(), `${fileName(id)}.skip-${BUDGET}`);
 
 /** What is already known on the phone, so no data is needed. */
 function saved(id: string): string | null | undefined {
   if (memory.has(id)) return memory.get(id);
+  if ((failures.get(id) ?? 0) >= MAX_TRIES) return null;
   try {
     const file = fileFor(id);
     if (file.exists) {
@@ -170,23 +173,21 @@ async function capture({ id, storageId, object }: Job): Promise<string> {
 }
 
 async function work() {
-  if (busy || paused) return;
+  if (busy) return;
   busy = true;
-  // Newest request first: those rows are the ones on screen now. Stop between jobs when
-  // the list is hidden so thumbnail work does not compete with video playback.
-  for (let job = queue.pop(); job; job = paused ? undefined : queue.pop()) {
-    queued.delete(job.id);
-    running.add(job.id);
+  // Newest request first: those rows are the ones on screen now.
+  for (let job = queue.pop(); job; job = queue.pop()) {
+    running = job.id;
     let picture: string | null = null;
     try {
       picture = await capture(job);
     } catch {
       // The film icon stays.
     }
+    running = '';
     if (picture) memory.set(job.id, picture);
-    running.delete(job.id);
-    // Only explicit .skip markers are permanent. Network, timeout, or lock errors can retry
-    // when the row is mounted again.
+    // A job cut off by the shared storage locking does not count against the video.
+    else if (job.storageId !== BUILTIN_R2_ID || builtinStorage()) failures.set(job.id, (failures.get(job.id) ?? 0) + 1);
     waiting.get(job.id)?.forEach((notify) => notify(picture));
     waiting.delete(job.id);
   }
@@ -195,6 +196,7 @@ async function work() {
 
 export function clearR2Thumbnails() {
   memory.clear();
+  failures.clear();
   if (folder().exists) folder().delete();
 }
 
@@ -206,25 +208,23 @@ export function useR2Thumbnail(storageId: string, object: R2ListedObject, enable
   const [result, setResult] = useState<{ id: string; picture: string | null }>();
 
   useEffect(() => {
-    paused = !enabled || !load;
-    if (paused || saved(id) !== undefined) return;
+    if (!enabled || !load || saved(id) !== undefined) return;
     const notify = (picture: string | null) => setResult({ id, picture });
     let listeners = waiting.get(id);
     if (!listeners) {
       waiting.set(id, (listeners = new Set()));
-      if (!queued.has(id) && !running.has(id)) {
-        queue.push({ id, storageId, object });
-        queued.add(id);
-      }
+      if (running !== id) queue.push({ id, storageId, object });
     }
     listeners.add(notify);
     void work();
     return () => {
       const current = waiting.get(id);
       current?.delete(notify);
-      // Keep queued work: this row may only be temporarily off-screen. Its result is cached
-      // even without a mounted listener and is ready when the row comes back.
-      if (current && !current.size) waiting.delete(id);
+      if (!current || current.size) return;
+      // Nobody is looking any more: drop it before it uses any data.
+      waiting.delete(id);
+      const index = queue.findIndex((job) => job.id === id);
+      if (index >= 0) queue.splice(index, 1);
     };
   }, [id, storageId, object, enabled, load]);
 

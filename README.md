@@ -65,7 +65,11 @@ To change only the shared password:
    npm run update:production -- --message "Rotate shared R2 password"
    ```
 
-4. Open Yomi with internet access so it can download the update, then restart the app to apply it. The shared storage will now accept the new `R2PASS`; the previous password will no longer decrypt the shared credentials.
+4. Open Yomi with internet access so it can download the update, then restart the app to apply it. An updated app accepts only the new `R2PASS`.
+
+Use digits only: the app shows a number keypad.
+
+**Changing the password does not cut off anyone who knew the old one.** Older APKs, and phones that have not updated, still open with it, and the keys behind it are unchanged. To shut someone out, create a new R2 token in Cloudflare, delete the old one, put the new keys in the EAS variables, then change `R2PASS` and publish.
 
 The update does not contain the plaintext `R2PASS`. Expo uses it as the encryption password while generating a fresh encrypted payload for the same four R2 settings. No new APK/AAB is needed for a password-only change. The installed build must, however, have been built with `expo-updates` and the production channel configured.
 
@@ -100,7 +104,7 @@ Set these variables in each EAS environment used for a build or OTA update, with
 
 The credentials are encrypted with the configured password whenever Expo resolves the app config for a build or OTA update; neither plaintext password nor plaintext keys are written into git or the update manifest. Know the limits:
 
-- Someone with the app file can try passwords offline, so a short number is easy to break.
+- Someone with the app file or a published update can try passwords offline, so a short number is easy to break.
 - Anyone who knows the password can extract the keys. Use an R2 token limited to this bucket with **Object Read only** permission.
 - The app hides rename and delete for this storage, but only the token permission actually enforces that.
 - The keys are not saved on the phone. History and playlist entries from it play only while it is open; downloads stay playable.

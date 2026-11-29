@@ -33,8 +33,8 @@ test('changing only R2PASS re-encrypts the same shared R2 credentials for OTA', 
     R2_SECRET_ACCESS_KEY: credentials.secretAccessKey,
   };
 
-  const oldPassword = 'old-shared-pass-2026';
-  const newPassword = 'new-shared-pass-2027';
+  const oldPassword = '1111222233334444';
+  const newPassword = '5555666677778888';
   const oldConfig = sealR2FromEnv({ ...baseEnv, R2PASS: oldPassword }) as Sealed;
   const rotatedConfig = sealR2FromEnv({ ...baseEnv, R2PASS: newPassword }) as Sealed;
 
@@ -53,7 +53,7 @@ test('the dynamic Expo config publishes the freshly sealed R2 payload in the OTA
   const names = ['R2PASS', 'R2_ACCOUNT_ID', 'R2_BUCKET', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY'];
   const previous = Object.fromEntries(names.map((name) => [name, process.env[name]]));
   const values = {
-    R2PASS: 'ota-rotation-test-password',
+    R2PASS: '9999000011112222',
     R2_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
     R2_BUCKET: 'yomi-shared',
     R2_ACCESS_KEY_ID: 'test-access-key-id',
