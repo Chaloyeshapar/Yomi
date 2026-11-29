@@ -1,4 +1,5 @@
 const { sealR2FromEnv } = require('./scripts/seal-r2');
+const { thumbnailConfigFromEnv } = require('./scripts/thumbnail-config');
 
 /**
  * Keep native compatibility tied to the app version. Bump expo.version whenever
@@ -19,6 +20,11 @@ module.exports = ({ config }) => {
       checkAutomatically: 'ON_LOAD',
       fallbackToCacheTimeout: 0,
     },
-    ...(builtinR2 ? { extra: { ...config.extra, builtinR2 } } : {}),
+    extra: {
+      ...config.extra,
+      thumbnails: thumbnailConfigFromEnv(process.env),
+      // Left out when unset: Expo would turn a null into an empty object.
+      ...(builtinR2 ? { builtinR2 } : {}),
+    },
   };
 };

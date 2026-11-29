@@ -202,13 +202,20 @@ export async function removeDownload(download: R2Download): Promise<boolean> {
   return galleryRemoved;
 }
 
+/** Nothing in the shared storage can be deleted or renamed from the app. */
+function assertWritable(storageId: string) {
+  if (storageId === BUILTIN_R2_ID) throw new Error('Shared storage is read-only.');
+}
+
 export async function deleteVideo(storageId: string, key: string) {
+  assertWritable(storageId);
   await deleteR2Object(await r2Credentials(storageId), key);
   // A downloaded copy stays playable, so its history stays too.
   if (!findDownload(storageId, key)) forgetHistory((uri) => uri === r2Uri(storageId, key));
 }
 
 export async function renameVideo(storageId: string, object: R2ListedObject, enteredName: string) {
+  assertWritable(storageId);
   const next = renamedKey(object.key, enteredName);
   if (next === object.key) return;
   await renameR2Object(await r2Credentials(storageId), object.key, next, object.size);

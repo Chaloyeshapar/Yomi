@@ -5,13 +5,13 @@ import { useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
 
 import { Card, Cards, LayoutButton, useColumns } from '../../components/layout';
-import { Button, Field, Group, IconButton, Prompt, Row, SectionTitle, Sheet, Toggle } from '../../components/ui';
+import { Button, Field, Group, IconButton, Prompt, Row, SectionTitle, Sheet } from '../../components/ui';
 import { hasBuiltinR2, unlockBuiltinR2 } from '../../lib/builtin-r2';
 import { formatSize, titleFromUri } from '../../lib/format';
 import { passwordKey, r2AccessKeyKey, r2SecretKeyKey } from '../../lib/secrets';
 import { play } from '../../lib/play';
 import {
-  connectionStore, newId, prefsStore, r2DownloadsStore, r2Store, setPrefs,
+  connectionStore, newId, r2DownloadsStore, r2Store,
 } from '../../lib/store';
 import { testR2Connection, type R2Credentials } from '../../lib/r2';
 import { cancelDownload, removeDownload, removeStorage, useActiveDownloads } from '../../lib/r2-library';
@@ -157,13 +157,11 @@ export default function NetworkScreen() {
   const connections = connectionStore.use();
   const r2Connections = r2Store.use();
   const downloads = r2DownloadsStore.use();
-  const prefs = prefsStore.use();
   const active = useActiveDownloads();
   const [dialog, setDialog] = useState<'stream' | 'server' | 'r2' | 'unlock' | null>(null);
   const columns = useColumns('network');
   const grid = columns > 1;
   const shared = hasBuiltinR2();
-  const flipR2Thumbnails = () => setPrefs({ r2Thumbnails: !prefs.r2Thumbnails });
 
   const forget = (id: string, name: string) =>
     Alert.alert('Remove server?', name, [
@@ -256,22 +254,6 @@ export default function NetworkScreen() {
           </Group>
         </>
       )}
-      <Group title="R2 video previews">
-        <Row
-          icon="images-outline"
-          title="Show video thumbnails"
-          subtitle={prefs.r2Thumbnails
-            ? 'On · Uses up to 0.5 MB for each new video, once'
-            : 'Off · No data is used for pictures'}
-          onPress={flipR2Thumbnails}
-          right={<Toggle value={prefs.r2Thumbnails} onChange={flipR2Thumbnails} label="Show R2 video thumbnails" />}
-        />
-      </Group>
-      <Group title="Download location">
-        <Row icon="images-outline" title="Also show new R2 downloads in Gallery"
-          subtitle={prefs.r2DownloadsToGallery ? 'Saved in Yomi and also copied to Gallery' : 'Saved privately inside Yomi for offline playback'}
-          chevron onPress={() => router.push({ pathname: '/settings/[section]', params: { section: 'network' } })} />
-      </Group>
       {active.length > 0 && (
         <Group title="Downloading">
           {active.map((d) => (

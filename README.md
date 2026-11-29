@@ -33,7 +33,7 @@ Yomi combines an on-device video library and a gesture-driven player with playli
 - Create playlists and keep watch history.
 - Play a video from a URL.
 - Browse and stream from WebDAV servers.
-- Connect Cloudflare R2 buckets to list, stream, download, rename, and delete videos, with optional thumbnails (off by default). Each one downloads only the video's index and first frame, never more than 0.5 MB, then stays cached. Videos that need more keep the film icon. For almost no data, upload a picture under 100 KB with the same name next to a video (`Film.mp4` and `Film.jpg`).
+- Connect Cloudflare R2 buckets to list, stream, download, rename, and delete videos, with optional thumbnails (off by default). Each one downloads only the video's index and first frame, never more than a set limit (0.5 MB unless changed below), then stays cached. Videos that need more keep the film icon. For almost no data, upload a picture under 100 KB with the same name next to a video (`Film.mp4` and `Film.jpg`).
 - Optionally ship a shared, read-only R2 storage that is unlocked with a password.
 - Track and cancel R2 downloads, play downloaded videos offline, and optionally copy downloads to the device gallery.
 - Open videos shared from other apps.
@@ -86,6 +86,18 @@ npm run update:preview -- --message "Test shared R2 password rotation"
 - Runtime compatibility follows `expo.version` through the `appVersion` policy. Bump the app version and make a new native build whenever native compatibility changes.
 - Updates are downloaded in the background and normally take effect after the app is restarted. Never publish an update that requires native modules or native configuration absent from the target runtime.
 
+## Thumbnail settings (optional)
+
+These Expo environment variables set how R2 thumbnails are made. Use **Plain text** or **Sensitive** visibility.
+
+| Name | Meaning | Default | Allowed |
+| --- | --- | --- | --- |
+| `THUMBNAIL_MAX_KB` | Most data one thumbnail may download | 500 | 32 to 2048 |
+| `THUMBNAIL_WIDTH` | Saved picture width in pixels | 160 | 64 to 480 |
+| `THUMBNAIL_QUALITY` | JPEG quality | 30 | 10 to 90 |
+
+To change them without a new APK, edit the variables and run `npm run update:production -- --message "Change thumbnails"` (or `update:preview`). They apply after the app downloads the update and restarts. Pictures already saved keep their size until **Settings → Network & downloads → Clear saved thumbnails**. Changing the data limit retries videos that were over the old one.
+
 ## Shared R2 storage (optional)
 
 A build can include one R2 storage that asks for a password every time it is opened, under **Network → Cloudflare R2 storage → Shared storage**. Users can always add their own storage as well.
@@ -106,7 +118,7 @@ The credentials are encrypted with the configured password whenever Expo resolve
 
 - Someone with the app file or a published update can try passwords offline, so a short number is easy to break.
 - Anyone who knows the password can extract the keys. Use an R2 token limited to this bucket with **Object Read only** permission.
-- The app hides rename and delete for this storage, but only the token permission actually enforces that.
+- The app blocks rename and delete for this storage, but anyone who extracts the keys can bypass the app. Only the token permission actually enforces it.
 - The keys are not saved on the phone. History and playlist entries from it play only while it is open; downloads stay playable.
 
 Never commit R2 keys to this repository.

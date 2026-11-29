@@ -3,7 +3,7 @@
  * thumbnail never downloads more than a small, fixed amount.
  */
 
-/** The most one thumbnail may download. A video needing more keeps its film icon. */
+/** The usual most one thumbnail may download. A video needing more keeps its film icon. */
 export const BUDGET = 500_000;
 const HEAD_BYTES = 16 * 1024;
 const PEEK_BYTES = 4 * 1024;
@@ -64,12 +64,12 @@ export function firstFrame(moov: Uint8Array): { offset: number; size: number } |
   return null;
 }
 
-export async function thumbnailParts(fileSize: number, read: ReadRange): Promise<Part[]> {
+export async function thumbnailParts(fileSize: number, read: ReadRange, budget = BUDGET): Promise<Part[]> {
   const parts: Part[] = [];
   let spent = 0;
   const fetchPart = async (offset: number, length: number) => {
     // Checked before asking, so the limit is never crossed.
-    if (spent + length > BUDGET) throw new TooLarge('thumbnail would use too much data');
+    if (spent + length > budget) throw new TooLarge('thumbnail would use too much data');
     spent += length;
     const bytes = await read(offset, length);
     parts.push({ offset, bytes });
@@ -89,7 +89,7 @@ export async function thumbnailParts(fileSize: number, read: ReadRange): Promise
   };
   /** For other formats the frame cannot be located, so take the start of the file. */
   const start = async () => {
-    const end = Math.min(fileSize, head.length + BUDGET - spent);
+    const end = Math.min(fileSize, head.length + budget - spent);
     if (end > head.length) await fetchPart(head.length, end - head.length);
     return parts;
   };

@@ -73,3 +73,21 @@ test('matches small pictures to videos of the same name', () => {
   const result = videosWithPosters([object('a/Film.mp4'), object('a/Film.jpg'), object('Big.mkv'), object('Big.png', 5_000_000)]);
   assert.deepEqual(result.map((o) => [o.key, o.poster?.key]), [['a/Film.mp4', 'a/Film.jpg'], ['Big.mkv', undefined]]);
 });
+
+test('thumbnail settings fall back to safe values', (t) => {
+  t.mock.method(console, 'warn', () => {});
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { thumbnailConfigFromEnv } = require('../scripts/thumbnail-config');
+  assert.deepEqual(thumbnailConfigFromEnv({}), { maxKB: 500, width: 160, quality: 30 });
+  assert.deepEqual(thumbnailConfigFromEnv({ THUMBNAIL_MAX_KB: '256', THUMBNAIL_WIDTH: '120', THUMBNAIL_QUALITY: '20' }), { maxKB: 256, width: 120, quality: 20 });
+  assert.deepEqual(thumbnailConfigFromEnv({ THUMBNAIL_MAX_KB: '999999', THUMBNAIL_WIDTH: 'big', THUMBNAIL_QUALITY: '0' }), { maxKB: 500, width: 160, quality: 30 });
+});
+
+test('a lower limit is respected', async () => {
+  let total = 0;
+  await thumbnailParts(2_000_000, async (_, length) => {
+    total += length;
+    return Buffer.alloc(length);
+  }, 100_000);
+  assert.equal(total, 100_000);
+});

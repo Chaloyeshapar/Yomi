@@ -15,11 +15,10 @@ import { presignR2Url } from './r2';
 import { sha256Hex } from './r2-crypto';
 import { findDownload, r2Credentials } from './r2-library';
 import { BUILTIN_R2_ID, r2Uri, type R2ListedObject } from './r2-utils';
-import { BUDGET, thumbnailParts, TooLarge, type Part } from './thumbnail-parts';
+import { thumbnailConfig } from './thumbnail-config';
+import { thumbnailParts, TooLarge, type Part } from './thumbnail-parts';
 
-const MAX_WIDTH = 160;
-const MAX_HEIGHT = 100;
-const QUALITY = 0.3;
+const BUDGET = thumbnailConfig.maxKB * 1000;
 const TIMEOUT_MS = 30_000;
 /** Each try can use data, so a video that keeps failing is left alone until a restart. */
 const MAX_TRIES = 2;
@@ -120,11 +119,11 @@ async function saveFrame(videoUri: string, target: File) {
   try {
     // Android reads the frame straight from the file, without waiting for the player.
     if (Platform.OS !== 'android') await withTimeout(loaded(player));
-    const [frame] = await withTimeout(player.generateThumbnailsAsync(0, { maxWidth: MAX_WIDTH, maxHeight: MAX_HEIGHT }));
+    const [frame] = await withTimeout(player.generateThumbnailsAsync(0, { maxWidth: thumbnailConfig.width, maxHeight: thumbnailConfig.height }));
     if (!frame) throw new Error('no frame');
     const context = ImageManipulator.manipulate(frame);
     const image = await context.renderAsync();
-    const result = await image.saveAsync({ compress: QUALITY, format: SaveFormat.JPEG });
+    const result = await image.saveAsync({ compress: thumbnailConfig.quality, format: SaveFormat.JPEG });
     context.release();
     image.release();
     frame.release();
@@ -152,7 +151,7 @@ async function capture({ id, storageId, object }: Job): Promise<string> {
     if (!download) {
       const url = presignR2Url(await r2Credentials(storageId), object.key);
       try {
-        writeParts(sample, await thumbnailParts(object.size, (offset, length) => readRange(url, offset, length)));
+        writeParts(sample, await thumbnailParts(object.size, (offset, length) => readRange(url, offset, length), BUDGET));
       } catch (error) {
         // Remember videos over the data limit so even their start is not fetched again.
         if (error instanceof TooLarge) markerFor(id).create({ overwrite: true });
