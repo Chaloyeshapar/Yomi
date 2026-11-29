@@ -81,6 +81,7 @@ npm run update:preview -- --message "Test shared R2 password rotation"
 - `production` APKs and `store` AABs receive the `production` channel.
 - Runtime compatibility follows `expo.version` through the `appVersion` policy. Bump the app version and make a new native build whenever native compatibility changes.
 - Updates are downloaded in the background and normally take effect after the app is restarted. Never publish an update that requires native modules or native configuration absent from the target runtime.
+
 ## Shared R2 storage (optional)
 
 A build can include one R2 storage that asks for a password every time it is opened, under **Network → Cloudflare R2 storage → Shared storage**. Users can always add their own storage as well.
@@ -97,7 +98,7 @@ Create these environment variables on [expo.dev](https://expo.dev) (project → 
 
 Set these variables in each EAS environment used for a build or OTA update, with **Sensitive** visibility. The initial APK/AAB embeds the encrypted shared-storage configuration. After that build is OTA-enabled, changing only `R2PASS` in the matching EAS environment and publishing an update rotates the unlock password without rebuilding. For local development, put the same lines in `.env.local` (ignored by git). Do not prefix them with `EXPO_PUBLIC_`.
 
-The credentials are encrypted with the password at build time; neither is written into git or readable in the app. Know the limits:
+The credentials are encrypted with the configured password whenever Expo resolves the app config for a build or OTA update; neither plaintext password nor plaintext keys are written into git or the update manifest. Know the limits:
 
 - Someone with the app file can try passwords offline, so a short number is easy to break.
 - Anyone who knows the password can extract the keys. Use an R2 token limited to this bucket with **Object Read only** permission.
