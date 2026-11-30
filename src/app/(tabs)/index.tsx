@@ -21,10 +21,9 @@ export default function VideosScreen() {
   const playback = playbackStore.use();
   const { status, videos, allVideos, canAskAgain, limited, error } = useLibrary();
   const [settings, setSettings] = useState(false);
-  const downloadsHere = prefs.downloadsButton === 'home';
   const downloading = downloadJobsStore.use().length > 0;
-  // Smaller icons when there are five, so the title still fits on narrow phones.
-  const iconSize = downloadsHere ? 20 : 22;
+  // Keep the Downloads shortcut visible whether or not its tab is shown.
+  const iconSize = 20;
 
   // The most recently played item that is still around.
   const recent = [...history].sort((a, b) => (playback[b.uri]?.lastPlayed ?? 0) - (playback[a.uri]?.lastPlayed ?? 0))[0];
@@ -80,10 +79,8 @@ export default function VideosScreen() {
           headerLeft: () => <Image source={require('../../../assets/images/logo.png')} tintColor={colors.text} style={{ width: 30, height: 30, marginLeft: 16 }} />,
           headerRight: () => (
             <View style={{ flexDirection: 'row', paddingRight: 4 }}>
-              {downloadsHere && (
-                <IconButton size={iconSize} icon={downloading ? 'arrow-down-circle' : 'download-outline'}
-                  label={downloading ? 'Downloads, unfinished downloads waiting' : 'Downloads'} onPress={() => router.navigate('/downloads')} />
-              )}
+              <IconButton size={iconSize} icon={downloading ? 'arrow-down-circle' : 'download-outline'}
+                label={downloading ? 'Downloads, unfinished downloads waiting' : 'Downloads'} onPress={() => router.navigate('/downloads')} />
               <IconButton size={iconSize} icon="search" label="Search" onPress={() => router.push('/search')} />
               <LayoutButton area="home" size={iconSize} />
               <IconButton size={iconSize} icon="options-outline" label="Quick settings" onPress={() => setSettings(true)} />
