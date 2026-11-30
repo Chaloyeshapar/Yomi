@@ -1,0 +1,95 @@
+/** Shared R2 storage, authenticated by the Render bot. No bucket keys live in the app. */
+import Constants from 'expo-constants';
+
+import { BUILTIN_R2_ID, type R2ListPage } from './r2-utils';
+import type { R2Connection } from './types';
+
+type UnlockResponse = { accessToken: string; expiresIn: number };
+type SharedListPage = R2ListPage & { nextContinuationToken?: string | null };
+type ApiError = { error?: string };
+const REQUEST_TIMEOUT_MS = 30_000;
+const MAX_RETRIES = 2;
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function baseUrl(): string {
+  const value = Constants.expoConfig?.extra?.sharedDriveBaseUrl;
+  return typeof value === 'string' ? value.trim().replace(/\/+$/, '') : '';
+}
+
+let session: { token: string; expiresAt: number } | null = null;
+export const hasSharedDrive = () => !!baseUrl();
+export function lockSharedDrive() { session = null; }
+
+export function sharedDriveIsUnlocked(): boolean {
+  if (!session || session.expiresAt <= Date.now()) { session = null; return false; }
+  return true;
+}
+
+function authorization(): Record<string, string> {
+  if (!sharedDriveIsUnlocked() || !session) throw new Error('Enter the shared-drive password to continue.');
+  return { Authorization: 'Bearer ' + session.token };
+}
+
+async function requestJson<T>(endpoint: string, init: RequestInit = {}): Promise<T> {
+  const rootUrl = baseUrl();
+  if (!rootUrl) throw new Error('Shared storage is not configured. Set BASE_URL in the Expo environment.');
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    let response: Response;
+    try {
+      response = await fetch(rootUrl + endpoint, {
+        ...init,
+        headers: { Accept: 'application/json', ...((init.headers || {}) as Record<string, string>) },
+        signal: controller.signal,
+      });
+    } catch (error) {
+      clearTimeout(timeout);
+      if (attempt < MAX_RETRIES) { await delay(600 * (attempt + 1)); continue; }
+      const timedOut = error instanceof Error && error.name === 'AbortError';
+      throw new Error(timedOut ? 'The shared-drive server took too long to answer. Check your connection and try again.' : 'Could not reach the shared-drive server. Check your internet connection and try again.');
+    }
+    if (response.status >= 500 && attempt < MAX_RETRIES) {
+      await response.body?.cancel().catch(() => {});
+      clearTimeout(timeout);
+      await delay(600 * (attempt + 1));
+      continue;
+    }
+    const payload = await response.json().catch(() => null) as (T & ApiError) | null;
+    clearTimeout(timeout);
+    if (controller.signal.aborted) throw new Error('The shared-drive server took too long to answer. Check your connection and try again.');
+    if (response.status === 401) lockSharedDrive();
+    if (!response.ok) throw new Error(payload?.error || 'Shared-drive request failed (HTTP ' + response.status + ').');
+    if (!payload) throw new Error('The shared-drive server returned an invalid response.');
+    return payload as T;
+  }
+  throw new Error('Could not reach the shared-drive server. Check your internet connection and try again.');
+}
+
+/** Ask Render to validate the password. Only a short-lived opaque token returns to the app. */
+export async function unlockSharedDrive(password: string): Promise<void> {
+  lockSharedDrive();
+  const result = await requestJson<UnlockResponse>('/api/shared-drive/unlock', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: password.trim() }),
+  });
+  if (!result.accessToken || !Number.isFinite(result.expiresIn) || result.expiresIn <= 0) throw new Error('The shared-drive server returned an invalid session.');
+  session = { token: result.accessToken, expiresAt: Date.now() + Math.max(30, result.expiresIn - 15) * 1000 };
+}
+
+export function sharedDriveStorage(): R2Connection | null {
+  if (!sharedDriveIsUnlocked()) return null;
+  return { id: BUILTIN_R2_ID, name: 'Shared storage', accountId: '', bucket: 'Shared drive' };
+}
+
+export async function listSharedDrivePage(continuationToken?: string): Promise<SharedListPage> {
+  const query = continuationToken ? '?continuationToken=' + encodeURIComponent(continuationToken) : '';
+  return requestJson<SharedListPage>('/api/shared-drive/list' + query, { method: 'GET', headers: authorization() });
+}
+
+/** Protected stream URL plus in-memory bearer header; Render checks every request/range. */
+export function getSharedDriveStreamSource(key: string): { url: string; headers: Record<string, string> } {
+  const encodedKey = key.split('/').map((part) => encodeURIComponent(part)).join('/');
+  return { url: baseUrl() + '/api/shared-drive/stream/' + encodedKey, headers: authorization() };
+}
