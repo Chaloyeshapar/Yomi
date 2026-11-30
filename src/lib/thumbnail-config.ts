@@ -1,16 +1,8 @@
-/** Thumbnail settings published with the app config (see scripts/thumbnail-config.js). */
-import Constants from 'expo-constants';
+/** Read thumbnail sizing and quality from the user's persisted Settings. */
+import { prefsStore } from './store';
+import { thumbnailConfigFromPreferences } from './thumbnail-config-values';
 
-type Published = { maxKB?: number; width?: number; quality?: number };
-
-const published = (Constants.expoConfig?.extra?.thumbnails ?? {}) as Published;
-const width = published.width ?? 160;
-
-export const thumbnailConfig = {
-  /** The most one thumbnail may download. */
-  maxKB: published.maxKB ?? 500,
-  width,
-  height: Math.round(width * 0.625),
-  /** JPEG quality from 0 to 1. */
-  quality: (published.quality ?? 30) / 100,
-};
+export function getThumbnailConfig() {
+  const values = thumbnailConfigFromPreferences(prefsStore.get());
+  return { ...values, height: Math.round(values.width * 0.625), quality: values.quality / 100 };
+}
