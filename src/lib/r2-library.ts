@@ -4,7 +4,6 @@ import { Asset } from 'expo-media-library';
 import * as LegacyMediaLibrary from 'expo-media-library/legacy';
 import * as SecureStore from 'expo-secure-store';
 
-import { builtinCredentials } from './builtin-r2';
 import { deleteR2Object, renameR2Object, type R2Credentials } from './r2';
 import { baseName, BUILTIN_R2_ID, r2Uri, renamedKey, type R2ListedObject } from './r2-utils';
 import { r2AccessKeyKey, r2SecretKeyKey } from './secrets';
@@ -14,9 +13,7 @@ import type { R2Download } from './types';
 
 export async function r2Credentials(storageId: string): Promise<R2Credentials> {
   if (storageId === BUILTIN_R2_ID) {
-    const credentials = builtinCredentials();
-    if (!credentials) throw new Error('Open Shared storage and enter the password to play this.');
-    return credentials;
+    throw new Error('Shared storage uses the authenticated Render API, not app-side R2 credentials.');
   }
   const storage = r2Store.get().find((item) => item.id === storageId);
   if (!storage) throw new Error('This R2 storage was removed from Yomi.');
