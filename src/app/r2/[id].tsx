@@ -5,10 +5,10 @@ import { ActivityIndicator, Alert, FlatList, RefreshControl, View } from 'react-
 import { Card, LayoutButton, useColumns } from '../../components/layout';
 import { R2Thumbnail } from '../../components/r2-thumbnail';
 import { Button, Empty, IconButton, Prompt, Row } from '../../components/ui';
-import { builtinStorage, lockBuiltinR2 } from '../../lib/builtin-r2';
+import { lockSharedDrive, sharedDriveStorage } from '../../lib/shared-drive';
 import { formatSize } from '../../lib/format';
 import { play } from '../../lib/play';
-import { listR2Videos } from '../../lib/r2';
+import { listR2Videos, listSharedR2Videos } from '../../lib/r2';
 import {
   cancelDownload, downloadVideo, pauseDownload, percentOf, useReceivedBytes,
 } from '../../lib/downloads';
@@ -23,7 +23,7 @@ export default function R2StorageScreen() {
   const colors = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
   const added = r2Store.use().find((item) => item.id === id);
-  const storage = id === BUILTIN_R2_ID ? builtinStorage() : added;
+  const storage = id === BUILTIN_R2_ID ? sharedDriveStorage() : added;
   const downloads = r2DownloadsStore.use();
   const jobs = downloadJobsStore.use();
   const received = useReceivedBytes();
@@ -40,7 +40,7 @@ export default function R2StorageScreen() {
     setLoading(true);
     setError('');
     try {
-      setObjects(await listR2Videos(await r2Credentials(storage.id)));
+      setObjects(id === BUILTIN_R2_ID ? await listSharedR2Videos() : await listR2Videos(await r2Credentials(storage.id)));
     } catch (cause) {
       setError(message(cause));
     } finally {
@@ -53,7 +53,7 @@ export default function R2StorageScreen() {
   // Leaving the shared storage locks it. The player opens on top, so playback is unaffected.
   useEffect(() => {
     if (id !== BUILTIN_R2_ID) return;
-    return lockBuiltinR2;
+    return lockSharedDrive;
   }, [id]);
 
   if (!storage) {
