@@ -4,6 +4,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Linking, ScrollView, Text, View } from 'react-native';
 
+import { StorageChooser } from '../../components/storage-chooser';
 import { Button, Chip, Field, Group, Icon, Row, Sheet, Toggle } from '../../components/ui';
 import { exportBackup, isEncryptedBackup, isPlainBackup, pickBackup, restoreBackup } from '../../lib/backup';
 import { layoutAreas, layoutOf, setAllLayouts, setLayout, type Layout } from '../../lib/layout';
@@ -197,6 +198,8 @@ export default function SettingsSection() {
           })}
         </Group>
       )}
+
+      {section === 'network' && <StorageChooser />}
 
       {section === 'network' && (
         <Group>

@@ -1,17 +1,16 @@
 /** Saved R2 storages, their offline downloads, and the actions that keep both in step. */
-import { Directory, File, Paths } from 'expo-file-system';
-import { Asset, requestPermissionsAsync } from 'expo-media-library';
+import { File } from 'expo-file-system';
+import { Asset } from 'expo-media-library';
 import * as LegacyMediaLibrary from 'expo-media-library/legacy';
 import * as SecureStore from 'expo-secure-store';
-import { useSyncExternalStore } from 'react';
-import { Alert } from 'react-native';
 
 import { builtinCredentials } from './builtin-r2';
-import { deleteR2Object, presignR2Url, renameR2Object, type R2Credentials } from './r2';
-import { baseName, BUILTIN_R2_ID, localFileName, r2Uri, renamedKey, type R2ListedObject } from './r2-utils';
+import { deleteR2Object, renameR2Object, type R2Credentials } from './r2';
+import { baseName, BUILTIN_R2_ID, r2Uri, renamedKey, type R2ListedObject } from './r2-utils';
 import { r2AccessKeyKey, r2SecretKeyKey } from './secrets';
-import { forgetHistory, newId, playbackStore, prefsStore, r2DownloadsStore, r2Store, renameItem } from './store';
-import type { R2Connection, R2Download } from './types';
+import { locationOf, sdCard } from './storage';
+import { forgetHistory, r2DownloadsStore, r2Store, renameItem } from './store';
+import type { R2Download } from './types';
 
 export async function r2Credentials(storageId: string): Promise<R2Credentials> {
   if (storageId === BUILTIN_R2_ID) {
@@ -48,140 +47,10 @@ export const findDownload = (storageId: string, key: string, size?: number) =>
     (item) => item.storageId === storageId && item.key === key && (size === undefined || item.size === size) && onPhone(item),
   );
 
-/* Downloads in progress. They carry on when the screen that started them is closed. */
-
-export type ActiveDownload = { uri: string; name: string; percent: number; saving: boolean };
-
-let active: ActiveDownload[] = [];
-const cancels = new Map<string, () => void>();
-const listeners = new Set<() => void>();
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
-};
-
-function setActive(uri: string, value: ActiveDownload | null) {
-  const others = active.filter((item) => item.uri !== uri);
-  active = value ? [...others, value] : others;
-  listeners.forEach((listener) => listener());
-}
-
-export const useActiveDownloads = () => useSyncExternalStore(subscribe, () => active);
-export const cancelDownload = (uri: string) => cancels.get(uri)?.();
-
-const downloadRoot = () => new Directory(Paths.document, 'r2-downloads');
-// Native errors can quote the signed link, which should not end up on screen or in screenshots.
-const reason = (error: unknown) => (error instanceof Error ? error.message : String(error)).replace(/https:\/\/\S+/g, 'R2');
-
-export async function downloadVideo(storage: R2Connection, object: R2ListedObject) {
-  const uri = r2Uri(storage.id, object.key);
-  if (cancels.has(uri)) return;
-  const name = baseName(object.key);
-  let cancelled = false;
-  let stopTask = () => {};
-  let part: File | null = null;
-  // The native promise may never settle after a cancel, so cancelling has its own.
-  const aborted = new Promise<never>((_, reject) => {
-    cancels.set(uri, () => {
-      cancelled = true;
-      stopTask();
-      reject(new Error('cancelled'));
-    });
-  });
-  aborted.catch(() => {});
-  let state: ActiveDownload = { uri, name, percent: 0, saving: false };
-  setActive(uri, state);
-
-  try {
-    // The gallery copy needs room for the video twice.
-    const toGallery = prefsStore.get().r2DownloadsToGallery;
-    if (Paths.availableDiskSpace < object.size * (toGallery ? 2 : 1) + 50_000_000) {
-      throw new Error('There is not enough free space on this phone.');
-    }
-    const credentials = await r2Credentials(storage.id);
-    const directory = downloadRoot();
-    directory.create({ idempotent: true, intermediates: true });
-    const id = newId();
-    const fileName = `${id}-${localFileName(object.key)}`;
-    part = new File(directory, `${fileName}.part`);
-    if (cancelled) return;
-
-    const task = File.createDownloadTask(presignR2Url(credentials, object.key), part, {
-      onProgress: ({ bytesWritten, totalBytes }) => {
-        const total = totalBytes > 0 ? totalBytes : object.size;
-        const percent = total > 0 ? Math.min(100, Math.floor((bytesWritten / total) * 100)) : 0;
-        if (cancelled || percent === state.percent) return;
-        state = { ...state, percent };
-        setActive(uri, state);
-      },
-    });
-    stopTask = () => task.cancel();
-    await Promise.race([task.downloadAsync(), aborted]);
-    stopTask = () => {};
-    if (!part.exists || part.size !== object.size) throw new Error('The download is incomplete. Try again.');
-    part.rename(fileName);
-    const file = new File(directory, fileName);
-    part = file;
-
-    setActive(uri, { ...state, percent: 100, saving: true });
-    let galleryAssetId: string | undefined;
-    if (toGallery) {
-      try {
-        const permission = await requestPermissionsAsync(true, ['video']);
-        if (!permission.granted) throw new Error('Gallery permission was not granted.');
-        galleryAssetId = (await Asset.create(file.uri)).id;
-      } catch (error) {
-        Alert.alert('Saved only in Yomi', `"${name}" is available offline, but was not added to the Gallery. ${reason(error)}`);
-      }
-    }
-    // The storage may have been removed meanwhile; the file is still worth keeping.
-    const download: R2Download = {
-      id, storageId: storage.id, storageName: storage.name, key: object.key, name,
-      uri: file.uri, size: object.size, downloadedAt: Date.now(), galleryAssetId,
-    };
-    const replaced = (item: R2Download) => item.storageId === storage.id && item.key === object.key;
-    for (const old of r2DownloadsStore.get().filter(replaced)) {
-      try {
-        const oldFile = new File(old.uri);
-        if (oldFile.exists) oldFile.delete();
-      } catch {
-        // An orphaned file only costs space.
-      }
-    }
-    r2DownloadsStore.set((list) => [download, ...list.filter((item) => !replaced(item))]);
-    part = null;
-  } catch (error) {
-    if (!cancelled) Alert.alert(`Could not download "${name}"`, reason(error));
-  } finally {
-    try {
-      if (part?.exists) part.delete();
-    } catch {
-      // Cleared on the next start.
-    }
-    cancels.delete(uri);
-    setActive(uri, null);
-  }
-}
-
-/** Start-up housekeeping, run once the stores are loaded. */
-export function tidyDownloads() {
-  // Earlier builds remembered progress under the file's path rather than its r2:// address.
-  for (const download of r2DownloadsStore.get()) {
-    if (playbackStore.get()[download.uri]) renameItem(download.uri, r2Uri(download.storageId, download.key), download.name);
-  }
-  // Delete half-finished files left behind when the app was closed during a download.
-  try {
-    if (!downloadRoot().exists) return;
-    for (const entry of downloadRoot().list()) {
-      if (entry instanceof File && entry.name.endsWith('.part')) entry.delete();
-    }
-  } catch {
-    // Clean-up is best effort.
-  }
-}
-
 /** Removes the offline copy. Returns false when a Gallery copy could not be removed. */
 export async function removeDownload(download: R2Download): Promise<boolean> {
+  // Forgetting it now would strand the file on the card.
+  if (locationOf(download.uri) === 'sd' && !sdCard()) throw new Error('Insert the SD card to delete this video.');
   let galleryRemoved = true;
   if (download.galleryAssetId) {
     try {

@@ -35,7 +35,9 @@ Yomi combines an on-device video library and a gesture-driven player with playli
 - Browse and stream from WebDAV servers.
 - Connect Cloudflare R2 buckets to list, stream, download, rename, and delete videos, with optional thumbnails (off by default). Each one downloads only the video's index and first frame, never more than a set limit (0.5 MB unless changed below), then stays cached. Videos that need more keep the film icon. For almost no data, upload a picture under 100 KB with the same name next to a video (`Film.mp4` and `Film.jpg`).
 - Optionally ship a shared, read-only R2 storage that is unlocked with a password.
-- Track and cancel R2 downloads, play downloaded videos offline, and optionally copy downloads to the device gallery.
+- A **Downloads** tab lists unfinished and finished downloads. Pause and resume from where it stopped, or cancel, which deletes the partial file. One video downloads at a time; the rest wait.
+- Keep downloads in internal storage or on an SD card (**Settings → Network & downloads**), and move existing ones between them. App settings, playlists, passwords and thumbnails stay in internal storage.
+- Play downloaded videos offline, and optionally copy downloads to the device gallery.
 - Open videos shared from other apps.
 
 ### Personalization and data
@@ -221,6 +223,7 @@ npm test
 │   ├── lib/            # Library, storage, subtitles, WebDAV, and R2 logic
 │   ├── player/         # Player screen, controls, and gestures
 │   └── theme.ts        # Theme definitions
+├── modules/            # Local native module that finds the SD card
 ├── tests/              # Unit tests
 ├── app.json            # Expo app and native configuration
 ├── eas.json            # EAS build and submit profiles
@@ -233,7 +236,8 @@ npm test
 | Limitation | Details |
 | --- | --- |
 | Software video decoders | Yomi uses device decoders through `expo-video`; some formats or audio codecs (including AC-3, DTS, and TrueHD) may not play on a given device. |
-| Background R2 downloads | Downloads run while Yomi is active. If an interrupted download is restarted, it begins again from the start. |
+| Background R2 downloads | Downloads run while Yomi is open or recently used. If Android closes the app, they wait, paused, in the Downloads tab. |
+| SD card | Removable cards only. Uninstalling Yomi deletes its downloads there too. |
 | Very large R2 renames | R2 files larger than approximately 5 GB cannot be renamed using the current single-request copy flow. |
 | HLS and DASH in R2 buckets | These streaming formats are not supported for R2 playback because each segment would need its own signed URL. |
 | SMB, FTP, and SFTP | These protocols are not implemented; WebDAV is supported. |

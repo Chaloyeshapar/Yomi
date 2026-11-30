@@ -10,10 +10,11 @@ import { formatSize } from '../../lib/format';
 import { play } from '../../lib/play';
 import { listR2Videos } from '../../lib/r2';
 import {
-  cancelDownload, deleteVideo, downloadVideo, findDownload, r2Credentials, renameVideo, useActiveDownloads,
-} from '../../lib/r2-library';
+  cancelDownload, downloadVideo, pauseDownload, percentOf, useReceivedBytes,
+} from '../../lib/downloads';
+import { deleteVideo, findDownload, r2Credentials, renameVideo } from '../../lib/r2-library';
 import { baseName, BUILTIN_R2_ID, r2Uri, type R2ListedObject } from '../../lib/r2-utils';
-import { prefsStore, r2DownloadsStore, r2Store, setPrefs } from '../../lib/store';
+import { downloadJobsStore, prefsStore, r2DownloadsStore, r2Store, setPrefs } from '../../lib/store';
 import { useColors } from '../../theme';
 
 const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
@@ -24,7 +25,8 @@ export default function R2StorageScreen() {
   const added = r2Store.use().find((item) => item.id === id);
   const storage = id === BUILTIN_R2_ID ? builtinStorage() : added;
   const downloads = r2DownloadsStore.use();
-  const active = useActiveDownloads();
+  const jobs = downloadJobsStore.use();
+  const received = useReceivedBytes();
   const columns = useColumns('r2');
   const { r2Thumbnails } = prefsStore.use();
   const [objects, setObjects] = useState<R2ListedObject[]>([]);
@@ -127,19 +129,27 @@ export default function R2StorageScreen() {
           ListEmptyComponent={<Empty icon="film-outline" title="No video files" detail="This bucket does not contain supported video files." />}
           renderItem={({ item, index }) => {
             const uri = r2Uri(storage.id, item.key);
-            const running = active.find((d) => d.uri === uri);
+            const job = jobs.find((d) => d.uri === uri);
             const saved = downloads.some((d) => d.storageId === storage.id && d.key === item.key) && !!findDownload(storage.id, item.key, item.size);
             const status =
               busy?.key === item.key ? busy.label
-              : running ? (running.saving ? 'Saving…' : `Downloading ${running.percent}%`)
+              : job ? `${{ queued: 'Waiting', active: 'Downloading', paused: 'Paused', failed: 'Failed' }[job.status]} ${percentOf(job, received[uri])}%`
               : `${formatSize(item.size)}${saved ? ' · Downloaded' : ''}`;
-            const locked = !!busy || !!running;
+            const locked = !!busy || !!job;
             const grid = columns > 1;
             const size = grid ? 18 : 22;
             const actions = (
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                {running ? (
-                  <IconButton size={size} icon="close-circle-outline" label={`Cancel download of ${item.key}`} disabled={running.saving} onPress={() => cancelDownload(uri)} />
+                {job ? (
+                  <>
+                    {job.status === 'active' || job.status === 'queued' ? (
+                      <IconButton size={size} icon="pause" label={`Pause download of ${item.key}`} onPress={() => pauseDownload(uri)} />
+                    ) : (
+                      // Signs a fresh link while this storage is open, then resumes.
+                      <IconButton size={size} icon="play" label={`Resume download of ${item.key}`} onPress={() => void downloadVideo(storage, item)} />
+                    )}
+                    <IconButton size={size} icon="close-circle-outline" label={`Cancel download of ${item.key}`} onPress={() => cancelDownload(uri)} />
+                  </>
                 ) : (
                   <IconButton size={size} icon="download-outline" label={`Download ${item.key}`} disabled={!!busy || saved} onPress={() => void downloadVideo(storage, item)} />
                 )}

@@ -8,7 +8,8 @@ export const layoutAreas = [
   ['search', 'Search results'],
   ['r2', 'R2 storage'],
   ['webdav', 'WebDAV folders'],
-  ['network', 'Network tab and downloads'],
+  ['network', 'Network tab'],
+  ['downloads', 'Downloads'],
   ['playlists', 'Playlists'],
   ['history', 'Watch history'],
 ] as const;

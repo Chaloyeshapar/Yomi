@@ -8,10 +8,10 @@ import { LayoutButton } from '../../components/layout';
 import { MediaList } from '../../components/media';
 import { QuickSettings } from '../../components/quick-settings';
 import { TAB_BAR_HEIGHT } from '../../components/tab-bar';
-import { Button, Empty, Fab, IconButton } from '../../components/ui';
-import { groupFolders, refreshLibrary, sortFolders, sortVideos, treeLevel, treeRoot, useLibrary } from '../../lib/library';
+import { Button, Empty, Fab, IconButton, Row } from '../../components/ui';
+import { chooseMoreVideos, groupFolders, refreshLibrary, sortFolders, sortVideos, treeLevel, treeRoot, useLibrary } from '../../lib/library';
 import { play } from '../../lib/play';
-import { historyStore, playbackStore, prefsStore } from '../../lib/store';
+import { historyStore, playbackStore, prefsStore, setPrefs } from '../../lib/store';
 import { useColors } from '../../theme';
 
 export default function VideosScreen() {
@@ -19,7 +19,7 @@ export default function VideosScreen() {
   const prefs = prefsStore.use();
   const history = historyStore.use();
   const playback = playbackStore.use();
-  const { status, videos, canAskAgain } = useLibrary();
+  const { status, videos, allVideos, canAskAgain, limited, error } = useLibrary();
   const [settings, setSettings] = useState(false);
 
   // The most recently played item that is still around.
@@ -41,8 +41,23 @@ export default function VideosScreen() {
     );
   else if (status === 'error')
     content = (
-      <Empty icon="alert-circle-outline" title="Could not read your videos">
+      <Empty icon="alert-circle-outline" title="Could not read your videos" detail={error}>
         <Button label="Try again" onPress={() => refreshLibrary(true)} />
+      </Empty>
+    );
+  else if (!videos.length && allVideos.length)
+    content = (
+      <Empty icon="eye-off-outline" title="All video folders are hidden">
+        <Button label="Show all folders" onPress={() => setPrefs({ excludedFolders: [] })} />
+      </Empty>
+    );
+  else if (!videos.length)
+    content = (
+      <Empty icon="film-outline" title="No videos found"
+        detail={limited ? 'Yomi can only see the videos you picked for it.' : error || 'Videos on your phone and SD card appear here. Downloads are in the Downloads tab.'}>
+        {limited && <Button label="Allow more videos" onPress={() => void chooseMoreVideos()} />}
+        <Button label="Scan again" quiet={limited} onPress={() => void refreshLibrary(true)} />
+        <Button label="Open app settings" quiet onPress={() => void Linking.openSettings()} />
       </Empty>
     );
   else if (prefs.viewMode === 'videos') content = <MediaList area="home" videos={sortVideos(videos, prefs)} bottomSpace={180} />;
@@ -69,6 +84,9 @@ export default function VideosScreen() {
           ),
         }}
       />
+      {limited && videos.length > 0 && (
+        <Row icon="eye" iconColor="#FF9F0A" title="Showing only the videos you picked" subtitle="Tap to allow more" onPress={() => void chooseMoreVideos()} />
+      )}
       {content}
       {recent && <Fab bottom={TAB_BAR_HEIGHT + 20} icon="play" label="Resume last video" onPress={resume} />}
       <QuickSettings visible={settings} onClose={() => setSettings(false)} />

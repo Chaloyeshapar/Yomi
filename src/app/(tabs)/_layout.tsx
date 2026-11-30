@@ -7,6 +7,7 @@ import { useColors } from '../../theme';
 const all: TabInfo[] = [
   { name: 'index', title: 'Videos', icon: 'film-outline', activeIcon: 'film' },
   { name: 'playlists', title: 'Playlists', icon: 'list-outline', activeIcon: 'list' },
+  { name: 'downloads', title: 'Downloads', icon: 'download-outline', activeIcon: 'download' },
   { name: 'network', title: 'Network', icon: 'cloud-outline', activeIcon: 'cloud' },
   { name: 'more', title: 'More', icon: 'ellipsis-horizontal-circle-outline', activeIcon: 'ellipsis-horizontal-circle' },
 ];

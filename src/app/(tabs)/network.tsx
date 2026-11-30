@@ -7,15 +7,14 @@ import { Alert, ScrollView, Text, View } from 'react-native';
 import { Card, Cards, LayoutButton, useColumns } from '../../components/layout';
 import { Button, Field, Group, IconButton, Prompt, Row, SectionTitle, Sheet } from '../../components/ui';
 import { hasBuiltinR2, unlockBuiltinR2 } from '../../lib/builtin-r2';
-import { formatSize, titleFromUri } from '../../lib/format';
+import { titleFromUri } from '../../lib/format';
 import { passwordKey, r2AccessKeyKey, r2SecretKeyKey } from '../../lib/secrets';
 import { play } from '../../lib/play';
-import {
-  connectionStore, newId, r2DownloadsStore, r2Store,
-} from '../../lib/store';
+import { connectionStore, newId, r2Store } from '../../lib/store';
 import { testR2Connection, type R2Credentials } from '../../lib/r2';
-import { cancelDownload, removeDownload, removeStorage, useActiveDownloads } from '../../lib/r2-library';
-import { BUILTIN_R2_ID, parseAccountId, r2Uri } from '../../lib/r2-utils';
+import { cancelStorageDownloads } from '../../lib/downloads';
+import { removeStorage } from '../../lib/r2-library';
+import { BUILTIN_R2_ID, parseAccountId } from '../../lib/r2-utils';
 import { authHeaders, listDirectory } from '../../lib/webdav';
 import { useColors } from '../../theme';
 
@@ -156,8 +155,6 @@ function UnlockR2({ onClose }: { onClose: () => void }) {
 export default function NetworkScreen() {
   const connections = connectionStore.use();
   const r2Connections = r2Store.use();
-  const downloads = r2DownloadsStore.use();
-  const active = useActiveDownloads();
   const [dialog, setDialog] = useState<'stream' | 'server' | 'r2' | 'unlock' | null>(null);
   const columns = useColumns('network');
   const grid = columns > 1;
@@ -176,33 +173,18 @@ export default function NetworkScreen() {
     ]);
 
   const forgetR2 = (id: string, name: string) =>
-    Alert.alert('Remove R2 storage?', `${name}\n\nFiles in R2 and offline downloads are kept.`, [
+    Alert.alert('Remove R2 storage?', `${name}\n\nFiles in R2 and finished downloads are kept. Unfinished downloads are cancelled.`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Remove', style: 'destructive',
-        onPress: () => void removeStorage(id).catch((error) => Alert.alert('Could not remove storage', String(error?.message ?? error))),
-      },
-    ]);
-
-  const forgetDownload = (download: (typeof downloads)[number]) =>
-    Alert.alert('Delete offline download?', download.name, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete', style: 'destructive',
-        onPress: () =>
-          void removeDownload(download)
-            .then((galleryRemoved) => {
-              if (!galleryRemoved) Alert.alert('Offline copy deleted', 'The Gallery copy could not be removed and may still be there.');
-            })
-            .catch((error) => Alert.alert('Could not delete download', String(error?.message ?? error))),
+        onPress: () => {
+          cancelStorageDownloads(id);
+          void removeStorage(id).catch((error) => Alert.alert('Could not remove storage', String(error?.message ?? error)));
+        },
       },
     ]);
 
   const openR2 = (id: string) => router.push({ pathname: '/r2/[id]', params: { id } });
-
-  // r2:// addresses share resume positions with streaming the same video.
-  const playDownload = (index: number) =>
-    play(downloads.map((d) => ({ uri: r2Uri(d.storageId, d.key), title: d.name })), index);
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
@@ -254,36 +236,6 @@ export default function NetworkScreen() {
           </Group>
         </>
       )}
-      {active.length > 0 && (
-        <Group title="Downloading">
-          {active.map((d) => (
-            <Row key={d.uri} icon="download" title={d.name} subtitle={d.saving ? 'Saving…' : `${d.percent}%`}
-              right={<IconButton icon="close-circle-outline" label={`Cancel download of ${d.name}`} disabled={d.saving} onPress={() => cancelDownload(d.uri)} />} />
-          ))}
-        </Group>
-      )}
-      {downloads.length > 0 && (grid ? (
-        <>
-          <SectionTitle>Offline downloads</SectionTitle>
-          <Cards>
-            {downloads.map((download, index) => (
-              <Card key={download.id} columns={columns} uri={download.uri} title={download.name}
-                subtitle={`${formatSize(download.size)} · ${download.storageName}`}
-                onPress={() => playDownload(index)}
-                actions={<IconButton icon="trash-outline" label={`Delete ${download.name}`} onPress={() => forgetDownload(download)} />} />
-            ))}
-          </Cards>
-        </>
-      ) : (
-        <Group title="Offline downloads">
-          {downloads.map((download, index) => (
-            <Row key={download.id} icon="film" title={download.name}
-              subtitle={`${formatSize(download.size)} · ${download.storageName}`}
-              onPress={() => playDownload(index)}
-              right={<IconButton icon="trash-outline" label={`Delete ${download.name}`} onPress={() => forgetDownload(download)} />} />
-          ))}
-        </Group>
-      ))}
       {dialog === 'stream' && (
         <Prompt title="Play from URL" label="Video address" confirm="Play" onClose={() => setDialog(null)}
           onSubmit={(uri) => play([{ uri, title: titleFromUri(uri) }])} />

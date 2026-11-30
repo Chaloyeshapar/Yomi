@@ -54,6 +54,21 @@ export type R2Download = {
   galleryAssetId?: string;
 };
 
+/** A download that has not finished. Its partial file is deleted when it is cancelled. */
+export type DownloadJob = {
+  /** r2:// address of the video. */
+  uri: string;
+  storageId: string;
+  storageName: string;
+  key: string;
+  name: string;
+  size: number;
+  /** The `.part` file being written. */
+  fileUri: string;
+  status: 'queued' | 'active' | 'paused' | 'failed';
+  error?: string;
+};
+
 export type SortBy = 'title' | 'duration' | 'path' | 'size' | 'date';
 export type ViewMode = 'folders' | 'tree' | 'videos';
 export type ContentScale = 'fit' | 'stretch' | 'crop' | 'original';

@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 
 import type {
   Connection, ContentScale, DoubleTap, HistoryEntry, LoopMode, OrientationMode, PlaybackState,
-  PlayItem, Playlist, R2Connection, R2Download, SortBy, ViewMode,
+  DownloadJob, PlayItem, Playlist, R2Connection, R2Download, SortBy, ViewMode,
 } from './types';
 
 export const defaultPrefs = {
@@ -66,6 +66,8 @@ export const defaultPrefs = {
   longPressSpeed: 2,
   // Network downloads
   r2DownloadsToGallery: false,
+  /** 'internal' or 'sd': where downloads and saved thumbnails go. */
+  storageLocation: 'internal',
   r2Thumbnails: false,
   // True once the user has chosen for themselves.
   r2ThumbnailsConfigured: false,
@@ -132,6 +134,8 @@ export const searchStore = createStore<string[]>('yomi.searches', []);
 export const connectionStore = createStore<Connection[]>('yomi.connections', []);
 export const r2Store = createStore<R2Connection[]>('yomi.r2.connections', []);
 export const r2DownloadsStore = createStore<R2Download[]>('yomi.r2.downloads', []);
+
+export const downloadJobsStore = createStore<DownloadJob[]>('yomi.r2.jobs', []);
 
 export const hydrateStores = () => Promise.all(stores.map((s) => s.hydrate()));
 

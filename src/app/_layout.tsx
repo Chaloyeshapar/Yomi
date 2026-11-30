@@ -6,8 +6,8 @@ import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { forgetSavedBuiltinR2 } from '../lib/builtin-r2';
+import { tidyDownloads } from '../lib/downloads';
 import { useLibrarySync } from '../lib/library';
-import { tidyDownloads } from '../lib/r2-library';
 import { hydrateStores } from '../lib/store';
 import { useColors } from '../theme';
 
@@ -39,7 +39,12 @@ export default function RootLayout() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     hydrateStores().finally(() => {
-      tidyDownloads();
+      try {
+        tidyDownloads();
+      } catch (error) {
+        // Housekeeping must never keep the app on the splash screen.
+        console.warn('Could not tidy downloads', error);
+      }
       void forgetSavedBuiltinR2();
       setReady(true);
       SplashScreen.hideAsync();

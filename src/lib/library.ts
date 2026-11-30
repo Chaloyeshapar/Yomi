@@ -4,16 +4,21 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import { naturalCompare, safeDecode } from './format';
+import { readPages } from './read-pages';
 import { prefsStore, type Prefs } from './store';
 import type { Folder, Video } from './types';
 
 type State = {
   status: 'loading' | 'denied' | 'ready' | 'error';
   canAskAgain: boolean;
+  /** Android 14+: the user shared only some videos with Yomi. */
+  limited: boolean;
+  /** Why the last scan failed, to show on screen. */
+  error: string;
   videos: Video[];
 };
 
-let state: State = { status: 'loading', canAskAgain: true, videos: [] };
+let state: State = { status: 'loading', canAskAgain: true, limited: false, error: '', videos: [] };
 const listeners = new Set<() => void>();
 const update = (patch: Partial<State>) => {
   state = { ...state, ...patch };
@@ -34,7 +39,21 @@ export function fileSize(uri: string): number {
   return size;
 }
 
-async function scan(): Promise<Video[]> {
+function toVideo(a: MediaLibrary.Asset, albums: Map<string, string>): Video {
+  const path = safeDecode(a.uri.replace(/^file:\/\//, ''));
+  return {
+    id: a.id,
+    uri: a.uri,
+    title: a.filename,
+    folder: Platform.OS === 'ios' ? `/${albums.get(a.id) ?? 'All videos'}` : path.slice(0, path.lastIndexOf('/')),
+    duration: a.duration,
+    width: a.width,
+    height: a.height,
+    modified: a.modificationTime,
+  };
+}
+
+async function scan(onProgress: (videos: Video[]) => void): Promise<Video[]> {
   const albums = new Map<string, string>();
   if (Platform.OS === 'ios') {
     // iOS has no folders; albums stand in for them.
@@ -43,28 +62,14 @@ async function scan(): Promise<Video[]> {
       page.assets.forEach((a) => albums.set(a.id, album.title));
     }
   }
-  const videos: Video[] = [];
-  let after: string | undefined;
-  do {
-    const page = await MediaLibrary.getAssetsAsync({ mediaType: 'video', first: 500, after });
-    for (const a of page.assets) {
-      const path = safeDecode(a.uri.replace(/^file:\/\//, ''));
-      videos.push({
-        id: a.id,
-        uri: a.uri,
-        title: a.filename,
-        folder:
-          Platform.OS === 'ios'
-            ? `/${albums.get(a.id) ?? 'All videos'}`
-            : path.slice(0, path.lastIndexOf('/')),
-        duration: a.duration,
-        width: a.width,
-        height: a.height,
-        modified: a.modificationTime,
-      });
-    }
-    after = page.hasNextPage ? page.endCursor : undefined;
-  } while (after);
+  let videos: Video[] = [];
+  await readPages(
+    (first, after) => MediaLibrary.getAssetsAsync({ mediaType: 'video', first, after }),
+    (assets) => {
+      videos = videos.concat(assets.map((a) => toVideo(a, albums)));
+      onProgress(videos);
+    },
+  );
   return videos;
 }
 
@@ -80,16 +85,34 @@ export function refreshLibrary(ask = false): Promise<void> {
         update({ status: 'denied', canAskAgain: permission.canAskAgain, videos: [] });
         return;
       }
+      update({ limited: permission.accessPrivileges === 'limited' });
       sizes.clear();
-      update({ status: 'ready', videos: await scan() });
+      // The first scan shows videos as they are found; later ones swap the list once done.
+      const first = !state.videos.length;
+      const videos = await scan((found) => {
+        if (first && found.length) update({ status: 'ready', videos: found });
+      });
+      update({ status: 'ready', error: '', videos });
     } catch (error) {
       console.warn('Could not scan videos', error);
-      update({ status: 'error' });
+      const message = error instanceof Error ? error.message : String(error);
+      // A failed refresh keeps the videos already listed.
+      update(state.videos.length ? { error: message } : { status: 'error', error: message });
     } finally {
       loading = null;
     }
   })();
   return loading;
+}
+
+/** Android 14+: lets the user share more videos with Yomi. */
+export async function chooseMoreVideos() {
+  try {
+    await MediaLibrary.presentPermissionsPickerAsync(['video']);
+  } catch (error) {
+    console.warn('Could not open the video picker', error);
+  }
+  await refreshLibrary();
 }
 
 export const deleteVideos = async (videos: Video[]) => {
