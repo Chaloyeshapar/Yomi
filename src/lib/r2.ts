@@ -1,4 +1,5 @@
 import { naturalCompare } from './format';
+import { listSharedDrivePage } from './shared-drive';
 import { bytesToHex, hmacSha256, sha256Hex, utf8Bytes } from './r2-crypto';
 import { canonicalQuery, encodeS3Key, encodeS3Segment, parseR2ListPage, videosWithPosters, type R2ListedObject } from './r2-utils';
 
@@ -167,6 +168,22 @@ export async function listR2Videos(credentials: R2Credentials): Promise<R2Listed
     continuationToken = page.nextContinuationToken;
   } while (true);
 
+  return videosWithPosters(objects).sort((a, b) => naturalCompare(a.key, b.key));
+}
+
+/** List the password-protected shared drive through the Render API. */
+export async function listSharedR2Videos(): Promise<R2ListedObject[]> {
+  const objects: R2ListedObject[] = [];
+  let continuationToken: string | undefined;
+  let pageCount = 0;
+  do {
+    if (++pageCount > 10000) throw new Error('The shared-drive listing is unexpectedly large. Narrow the bucket contents and try again.');
+    const page = await listSharedDrivePage(continuationToken);
+    objects.push(...page.objects);
+    if (!page.isTruncated) break;
+    if (!page.nextContinuationToken || page.nextContinuationToken === continuationToken) throw new Error('The shared-drive listing is incomplete. Refresh and try again.');
+    continuationToken = page.nextContinuationToken;
+  } while (true);
   return videosWithPosters(objects).sort((a, b) => naturalCompare(a.key, b.key));
 }
 
