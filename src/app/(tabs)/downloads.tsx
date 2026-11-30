@@ -6,9 +6,10 @@ import { Alert, ScrollView, View } from 'react-native';
 import { Card, Cards, LayoutButton, useColumns } from '../../components/layout';
 import { Button, Empty, Field, Group, IconButton, Row, SectionTitle, Sheet } from '../../components/ui';
 import {
-  cancelDownload, needsPassword, pauseDownload, percentOf, resumeDownload, unlockSharedDownload, useReceivedBytes,
+  cancelDownload, needsPassword, pauseDownload, percentOf, resumeDownload, unlockSharedDownload, useDownloadProgress, useReceivedBytes,
 } from '../../lib/downloads';
-import { formatSize } from '../../lib/format';
+import type { DownloadProgress } from '../../lib/download-progress';
+import { formatSize, formatTime } from '../../lib/format';
 import { play } from '../../lib/play';
 import { removeDownload } from '../../lib/r2-library';
 import { r2Uri } from '../../lib/r2-utils';
@@ -18,11 +19,17 @@ import type { DownloadJob, R2Download } from '../../lib/types';
 import { useColors } from '../../theme';
 
 const label = { queued: 'Waiting', active: 'Downloading', paused: 'Paused', failed: 'Failed' };
+const sizeLabel = (bytes: number) => bytes === 0 ? '0 B' : formatSize(bytes);
 
-function JobRow({ job, bytes, onPassword }: { job: DownloadJob; bytes: number; onPassword: () => void }) {
+function JobRow({ job, bytes, progress, onPassword }: { job: DownloadJob; bytes: number; progress?: DownloadProgress; onPassword: () => void }) {
   const colors = useColors();
   const percent = percentOf(job, bytes);
   const running = job.status === 'active' || job.status === 'queued';
+  const remaining = Math.max(0, job.size - bytes);
+  const transfer = job.status === 'active'
+    ? ` · ${progress?.bytesPerSecond ? `${sizeLabel(progress.bytesPerSecond)}/s` : 'Measuring speed'} · ${progress?.secondsRemaining != null ? `${formatTime(progress.secondsRemaining)} left` : 'Calculating time'}`
+    : '';
+  const subtitle = `${label[job.status]} · ${percent}% · ${sizeLabel(job.size)} total · ${sizeLabel(remaining)} left${transfer}${job.error ? ` · ${job.error}` : ''}`;
 
   const cancel = () =>
     Alert.alert('Cancel download?', `${job.name}\n\nThe part already downloaded is deleted.`, [
@@ -36,7 +43,7 @@ function JobRow({ job, bytes, onPassword }: { job: DownloadJob; bytes: number; o
         icon={job.status === 'failed' ? 'alert' : 'download'}
         iconColor={job.status === 'failed' ? colors.danger : undefined}
         title={job.name}
-        subtitle={`${label[job.status]} · ${percent}% · ${formatSize(bytes)} of ${formatSize(job.size)}${job.error ? ` · ${job.error}` : ''}`}
+        subtitle={subtitle}
         right={
           <View style={{ flexDirection: 'row' }}>
             {running ? (
@@ -84,6 +91,7 @@ function Password({ job, onClose }: { job: DownloadJob; onClose: () => void }) {
 export default function DownloadsScreen() {
   const jobs = downloadJobsStore.use();
   const received = useReceivedBytes();
+  const progress = useDownloadProgress();
   const downloads = r2DownloadsStore.use();
   // Re-read the storage line when the choice changes.
   const { downloadsButton } = prefsStore.use();
@@ -138,7 +146,7 @@ export default function DownloadsScreen() {
       {jobs.length > 0 && (
         <Group title="In progress">
           {jobs.map((job) => (
-            <JobRow key={job.uri} job={job} bytes={received[job.uri] ?? 0} onPassword={() => setLocked(job)} />
+            <JobRow key={job.uri} job={job} bytes={received[job.uri] ?? 0} progress={progress[job.uri]} onPassword={() => setLocked(job)} />
           ))}
         </Group>
       )}

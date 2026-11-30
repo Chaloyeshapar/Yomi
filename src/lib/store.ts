@@ -65,7 +65,7 @@ export const defaultPrefs = {
   holdToSpeed: true,
   longPressSpeed: 2,
   // Network downloads
-  /** Where Downloads is opened from: a tab in the bar, or an icon at the top of Videos. */
+  /** 'tab' shows Downloads in the bottom bar; 'home' hides the tab and keeps its Videos-header shortcut. */
   downloadsButton: 'tab',
   r2DownloadsToGallery: false,
   /** Maximum data used to create one cached R2 thumbnail, in KB. */

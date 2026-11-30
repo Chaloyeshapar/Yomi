@@ -9,6 +9,7 @@ import { useSyncExternalStore } from 'react';
 import { Alert } from 'react-native';
 
 import { safeDecode } from './format';
+import { sampleDownloadProgress, type DownloadProgress } from './download-progress';
 import { lockSharedDrive, sharedDriveIsUnlocked, sharedDriveSecondsLeft, unlockSharedDrive } from './shared-drive';
 import { presignR2Url } from './r2';
 import { r2Credentials } from './r2-library';
@@ -22,21 +23,35 @@ const SPARE = 50_000_000;
 /** Longest a link for a shared video is signed for, in seconds. */
 const LINK_LIFE_S = 12 * 60 * 60;
 
-/* Bytes received so far, kept apart from the saved queue so progress does not hit the disk. */
+/* Live progress stays in memory, so frequent native callbacks never write to disk. */
 let received: Record<string, number> = {};
+let progress: Record<string, DownloadProgress> = {};
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 };
-function setReceived(uri: string, bytes: number | null) {
-  const next = { ...received };
-  if (bytes === null) delete next[uri];
-  else next[uri] = bytes;
-  received = next;
-  listeners.forEach((listener) => listener());
+const notify = () => listeners.forEach((listener) => listener());
+
+function setDownloadProgress(uri: string, bytes: number, totalBytes: number, reset = false) {
+  const sample = sampleDownloadProgress(reset ? null : progress[uri] ?? null, bytes, totalBytes);
+  progress = { ...progress, [uri]: sample };
+  received = { ...received, [uri]: sample.bytes };
+  notify();
 }
+
+function clearDownloadProgress(uri: string) {
+  const nextReceived = { ...received };
+  const nextProgress = { ...progress };
+  delete nextReceived[uri];
+  delete nextProgress[uri];
+  received = nextReceived;
+  progress = nextProgress;
+  notify();
+}
+
 export const useReceivedBytes = () => useSyncExternalStore(subscribe, () => received);
+export const useDownloadProgress = () => useSyncExternalStore(subscribe, () => progress);
 
 export const percentOf = (job: DownloadJob, bytes = 0) => (job.size > 0 ? Math.min(100, Math.floor((bytes / job.size) * 100)) : 0);
 
@@ -124,7 +139,7 @@ async function run(job: DownloadJob) {
     if (location === 'internal') part.parentDirectory.create({ idempotent: true, intermediates: true });
     if (part.exists && part.size > job.size) part.delete();
     const have = part.exists ? part.size : 0;
-    setReceived(uri, have);
+    setDownloadProgress(uri, have, job.size, true);
 
     if (!part.exists || have < job.size) {
       // The gallery copy is made on the phone and needs its own room.
@@ -134,7 +149,7 @@ async function run(job: DownloadJob) {
       createEmpty(part.parentDirectory, nameOf(job.fileUri));
       const options = {
         onProgress: ({ bytesWritten }: { bytesWritten: number }) => {
-          if (!stopped && percentOf(job, bytesWritten) !== percentOf(job, received[uri])) setReceived(uri, bytesWritten);
+          if (!stopped) setDownloadProgress(uri, bytesWritten, job.size);
         },
       };
       // The resume point is simply how much of the file is already on disk.
@@ -191,7 +206,7 @@ async function finish(job: DownloadJob) {
   // Recorded before the gallery copy, so closing the app cannot strand the file.
   r2DownloadsStore.set((list) => [download, ...list.filter((item) => !replaced(item))]);
   downloadJobsStore.set((list) => list.filter((item) => item.uri !== job.uri));
-  setReceived(job.uri, null);
+  clearDownloadProgress(job.uri);
   links.delete(job.uri);
 
   if (!prefsStore.get().r2DownloadsToGallery) return;
@@ -267,7 +282,7 @@ export function cancelDownload(uri: string) {
   downloadJobsStore.set((list) => list.filter((item) => item.uri !== uri));
   if (current?.uri === uri) current.stop();
   links.delete(uri);
-  setReceived(uri, null);
+  clearDownloadProgress(uri);
   deleteFile(job.fileUri);
   // The native writer can still be closing; make sure nothing is left behind.
   setTimeout(() => deleteFile(job.fileUri), 1500);
@@ -327,7 +342,7 @@ export function tidyDownloads() {
   for (const job of downloadJobsStore.get()) {
     try {
       const part = new File(job.fileUri);
-      if (part.exists) setReceived(job.uri, part.size);
+      if (part.exists) setDownloadProgress(job.uri, part.size, job.size, true);
     } catch {
       // The SD card may be out.
     }

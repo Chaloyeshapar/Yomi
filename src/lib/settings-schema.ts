@@ -24,7 +24,7 @@ export const sections: Record<string, { title: string; summary: string; icon: Ic
     settings: [
       toggle('liquidGlass', 'Liquid glass', 'Translucent, blurred surfaces. Blur needs Android 12 or newer'),
       toggle('showPlaylists', 'Playlists tab', 'Show playlists in the tab bar'),
-      choice('downloadsButton', 'Downloads button', [['tab', 'Tab in the bottom bar'], ['home', 'Icon at the top of Videos']]),
+      choice('downloadsButton', 'Downloads tab', [['tab', 'Show Downloads in the bottom bar'], ['home', 'Hide tab (keep the top-right icon)']]),
       choice('theme', 'Theme', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]),
       toggle('amoled', 'High contrast dark theme', 'Pure black background'),
     ],
