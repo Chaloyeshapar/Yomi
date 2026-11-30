@@ -1,8 +1,10 @@
 /** Shared R2 storage, authenticated by the Render bot. No bucket keys live in the app. */
 import Constants from 'expo-constants';
+
+import { naturalCompare } from './format';
 import * as SecureStore from 'expo-secure-store';
 
-import { BUILTIN_R2_ID, type R2ListPage } from './r2-utils';
+import { BUILTIN_R2_ID, videosWithPosters, type R2ListPage, type R2ListedObject } from './r2-utils';
 import type { R2Connection } from './types';
 import { r2AccessKeyKey, r2SecretKeyKey } from './secrets';
 import { r2Store } from './store';
@@ -88,6 +90,22 @@ export async function unlockSharedDrive(password: string): Promise<void> {
   });
   if (!result.accessToken || !Number.isFinite(result.expiresIn) || result.expiresIn <= 0) throw new Error('The shared-drive server returned an invalid session.');
   session = { token: result.accessToken, expiresAt: Date.now() + Math.max(30, result.expiresIn - 15) * 1000 };
+}
+
+/** List the password-protected shared drive through the Render API. */
+export async function listSharedR2Videos(): Promise<R2ListedObject[]> {
+  const objects: R2ListedObject[] = [];
+  let continuationToken: string | undefined;
+  let pageCount = 0;
+  do {
+    if (++pageCount > 10000) throw new Error('The shared-drive listing is unexpectedly large. Narrow the bucket contents and try again.');
+    const page = await listSharedDrivePage(continuationToken);
+    objects.push(...page.objects);
+    if (!page.isTruncated) break;
+    if (!page.nextContinuationToken || page.nextContinuationToken === continuationToken) throw new Error('The shared-drive listing is incomplete. Refresh and try again.');
+    continuationToken = page.nextContinuationToken;
+  } while (true);
+  return videosWithPosters(objects).sort((a, b) => naturalCompare(a.key, b.key));
 }
 
 export function sharedDriveStorage(): R2Connection | null {
