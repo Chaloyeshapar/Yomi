@@ -65,35 +65,33 @@ Changing a thumbnail setting clears cached previews so they are regenerated usin
 
 ## Shared R2 storage (optional)
 
-Yomi connects to the shared Cloudflare R2 bucket through the Fileshare bot running on Render. The app never stores or receives the bucket's Access Key ID or Secret Access Key.
+The shared drive is a Cloudflare R2 bucket that opens with a password. A server on Render checks the password and returns the bucket credentials; the app then lists, streams, downloads and makes thumbnails straight from R2. No video data passes through Render.
 
-### Render environment
+The app keeps the credentials in memory only. Leaving the shared drive, or closing the app, discards them, and the password is asked again. A download already queued keeps a signed link for that one video, also in memory only, so it can finish.
 
-Keep the existing server-side R2 settings on the Render bot service:
+> **Use a read-only key.** Anyone who knows the password receives these credentials and could use them outside Yomi. Create a separate R2 API token with **Object Read only** permission, scoped to this one bucket. Never hand out a key that can write or delete. Changing the password does not revoke credentials already received: delete the token in Cloudflare and make a new one.
+
+### Server
+
+Add the route described in [`server/shared_drive.py`](server/shared_drive.py) to your Render service, with these environment variables:
 
 | Name | Meaning |
 | --- | --- |
+| `R2PASS` | Password users enter in Yomi. Use a long one (12 digits or more) |
 | `R2_ACCOUNT_ID` | Cloudflare Account ID |
 | `R2_BUCKET_NAME` (or `R2_BUCKET`) | Shared bucket name |
-| `R2_ACCESS_KEY_ID` | Server-side R2 access key |
-| `R2_SECRET_ACCESS_KEY` | Server-side R2 secret key |
-| `R2PASS` | Password users enter in Yomi; keep this only in Render |
+| `R2_APP_ACCESS_KEY_ID` | Access Key ID of the **read-only** token |
+| `R2_APP_SECRET_ACCESS_KEY` | Secret Access Key of the **read-only** token |
 
-Use an R2 API token scoped to this bucket with **Object Read** permission. The Fileshare service exposes `/api/shared-drive/unlock`, `/api/shared-drive/list`, and the authenticated byte-range stream at `/api/shared-drive/stream/{key}`.
+### Expo
 
-### Expo environment
-
-Set just one variable in each EAS environment (`development`, `preview`, and `production`):
+Set one variable in each EAS environment (`development`, `preview` and `production`):
 
 | Name | Value |
 | --- | --- |
-| `BASE_URL` | Root HTTPS URL of the Render bot service, e.g. `https://your-service.onrender.com` |
+| `BASE_URL` | Root HTTPS URL of the Render service, e.g. `https://your-service.onrender.com` |
 
-Do not set `R2PASS` or any Cloudflare R2 credentials in Expo. Publish an EAS Update after changing `BASE_URL`.
-
-When a user opens Shared storage, Yomi sends the password to Render over HTTPS. Render returns a 12-hour session token held in app memory only. Listing, playback, thumbnail, and download requests send it in an Authorization header; Render verifies it for each request and byte-range read.
-
-Changing `R2PASS` and restarting Render invalidates existing API tokens at the next request. An already-streaming response may finish its current transfer. Older APKs or updates that still contain the old encrypted implementation must be updated. If an old build was distributed, rotate the Cloudflare R2 API token too to invalidate any credentials extracted from it.
+Do not set the password or any R2 keys in Expo. Deploy the server first, then publish an EAS Update.
 
 ## App size
 

@@ -1,20 +1,25 @@
-/** Shared R2 storage, authenticated by the Render bot. No bucket keys live in the app. */
+/**
+ * The shared drive. Render only checks the password and hands back the R2 credentials; the
+ * app then talks to R2 itself. The credentials are held in memory, never saved, and
+ * dropped when the drive is closed, so the next visit asks for the password again.
+ */
 import Constants from 'expo-constants';
-import { fetch as streamingFetch } from 'expo/fetch';
-
-import { naturalCompare } from './format';
 import * as SecureStore from 'expo-secure-store';
 
-import { BUILTIN_R2_ID, videosWithPosters, type R2ListPage, type R2ListedObject } from './r2-utils';
-import type { R2Connection } from './types';
+import type { R2Credentials } from './r2';
+import { BUILTIN_R2_ID, parseAccountId } from './r2-utils';
 import { r2AccessKeyKey, r2SecretKeyKey } from './secrets';
 import { r2Store } from './store';
+import type { R2Connection } from './types';
 
-type UnlockResponse = { accessToken: string; expiresIn: number };
-type SharedListPage = R2ListPage & { nextContinuationToken?: string | null };
-type ApiError = { error?: string };
-const REQUEST_TIMEOUT_MS = 30_000;
+type CredentialsResponse = Partial<R2Credentials> & { expiresIn?: number; error?: string };
+
+/** A sleeping Render service can take most of a minute to wake. */
+const REQUEST_TIMEOUT_MS = 45_000;
 const MAX_RETRIES = 2;
+/** Used when the server does not say how long the credentials last. */
+const DEFAULT_LIFE_S = 12 * 60 * 60;
+const TOO_SLOW = 'The shared-drive server took too long to answer. Check your connection and try again.';
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function baseUrl(): string {
@@ -22,9 +27,31 @@ function baseUrl(): string {
   return typeof value === 'string' ? value.trim().replace(/\/+$/, '') : '';
 }
 
-let session: { token: string; expiresAt: number } | null = null;
+// `storage` stays the same object while unlocked: screens reload when it changes.
+let session: { storage: R2Connection; credentials: R2Credentials; expiresAt: number } | null = null;
+
 export const hasSharedDrive = () => !!baseUrl();
-export function lockSharedDrive() { session = null; }
+
+export function lockSharedDrive() {
+  session = null;
+}
+
+function openSession() {
+  if (session && session.expiresAt <= Date.now()) session = null;
+  return session;
+}
+
+export const sharedDriveIsUnlocked = () => !!openSession();
+export const sharedDriveStorage = (): R2Connection | null => openSession()?.storage ?? null;
+
+export function sharedDriveCredentials(): R2Credentials {
+  const open = openSession();
+  if (!open) throw new Error('Enter the shared-drive password to continue.');
+  return open.credentials;
+}
+
+/** How long the credentials still work, which is also as long as a signed link can. */
+export const sharedDriveSecondsLeft = () => Math.max(0, Math.floor(((openSession()?.expiresAt ?? 0) - Date.now()) / 1000));
 
 /** Remove credentials saved by older builds that unlocked the shared bucket locally. */
 export async function forgetLegacySharedR2Credentials(): Promise<void> {
@@ -35,122 +62,63 @@ export async function forgetLegacySharedR2Credentials(): Promise<void> {
   ]);
 }
 
-export function sharedDriveIsUnlocked(): boolean {
-  if (!session || session.expiresAt <= Date.now()) { session = null; return false; }
-  return true;
-}
-
-function authorization(): Record<string, string> {
-  if (!sharedDriveIsUnlocked() || !session) throw new Error('Enter the shared-drive password to continue.');
-  return { Authorization: 'Bearer ' + session.token };
-}
-
-async function requestJson<T>(endpoint: string, init: RequestInit = {}): Promise<T> {
+async function requestCredentials(password: string): Promise<CredentialsResponse> {
   const rootUrl = baseUrl();
   if (!rootUrl) throw new Error('Shared storage is not configured. Set BASE_URL in the Expo environment.');
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+  for (let attempt = 0; ; attempt++) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-    let response: Response;
     try {
-      response = await fetch(rootUrl + endpoint, {
-        ...init,
-        headers: { Accept: 'application/json', ...((init.headers || {}) as Record<string, string>) },
+      const response = await fetch(`${rootUrl}/api/shared-drive/credentials`, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
         signal: controller.signal,
       });
+      // Render answers with a gateway error while the service is still waking.
+      if ([502, 503, 504].includes(response.status) && attempt < MAX_RETRIES) {
+        await delay(1500 * (attempt + 1));
+        continue;
+      }
+      const payload = (await response.json().catch(() => null)) as CredentialsResponse | null;
+      if (controller.signal.aborted) throw new Error(TOO_SLOW);
+      if (!response.ok) {
+        throw new ServerError(
+          payload?.error ||
+            (response.status === 404
+              ? 'The shared-drive server needs updating: it has no /api/shared-drive/credentials address yet.'
+              : `Shared-drive request failed (HTTP ${response.status}).`),
+        );
+      }
+      if (!payload) throw new ServerError('The shared-drive server returned an invalid response.');
+      return payload;
     } catch (error) {
-      clearTimeout(timeout);
-      if (attempt < MAX_RETRIES) { await delay(600 * (attempt + 1)); continue; }
-      const timedOut = error instanceof Error && error.name === 'AbortError';
-      throw new Error(timedOut ? 'The shared-drive server took too long to answer. Check your connection and try again.' : 'Could not reach the shared-drive server. Check your internet connection and try again.');
-    }
-    if (response.status >= 500 && attempt < MAX_RETRIES) {
-      await response.body?.cancel().catch(() => {});
-      clearTimeout(timeout);
+      if (error instanceof ServerError) throw error;
+      if (attempt >= MAX_RETRIES) {
+        throw new Error(controller.signal.aborted ? TOO_SLOW : 'Could not reach the shared-drive server. Check your internet connection and try again.');
+      }
       await delay(600 * (attempt + 1));
-      continue;
+    } finally {
+      clearTimeout(timeout);
     }
-    const payload = await response.json().catch(() => null) as (T & ApiError) | null;
-    clearTimeout(timeout);
-    if (controller.signal.aborted) throw new Error('The shared-drive server took too long to answer. Check your connection and try again.');
-    if (response.status === 401) lockSharedDrive();
-    if (!response.ok) throw new Error(payload?.error || 'Shared-drive request failed (HTTP ' + response.status + ').');
-    if (!payload) throw new Error('The shared-drive server returned an invalid response.');
-    return payload as T;
   }
-  throw new Error('Could not reach the shared-drive server. Check your internet connection and try again.');
 }
 
-/** Ask Render to validate the password. Only a short-lived opaque token returns to the app. */
+/** The server answered, so asking again would not help. */
+class ServerError extends Error {}
+
+/** Sends the password to Render and keeps the R2 credentials it returns until locked. */
 export async function unlockSharedDrive(password: string): Promise<void> {
   lockSharedDrive();
-  const result = await requestJson<UnlockResponse>('/api/shared-drive/unlock', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password: password.trim() }),
-  });
-  if (!result.accessToken || !Number.isFinite(result.expiresIn) || result.expiresIn <= 0) throw new Error('The shared-drive server returned an invalid session.');
-  session = { token: result.accessToken, expiresAt: Date.now() + Math.max(30, result.expiresIn - 15) * 1000 };
-}
-
-/** List the password-protected shared drive through the Render API. */
-export async function listSharedR2Videos(): Promise<R2ListedObject[]> {
-  const objects: R2ListedObject[] = [];
-  let continuationToken: string | undefined;
-  let pageCount = 0;
-  do {
-    if (++pageCount > 10000) throw new Error('The shared-drive listing is unexpectedly large. Narrow the bucket contents and try again.');
-    const page = await listSharedDrivePage(continuationToken);
-    objects.push(...page.objects);
-    if (!page.isTruncated) break;
-    if (!page.nextContinuationToken || page.nextContinuationToken === continuationToken) throw new Error('The shared-drive listing is incomplete. Refresh and try again.');
-    continuationToken = page.nextContinuationToken;
-  } while (true);
-  return videosWithPosters(objects).sort((a, b) => naturalCompare(a.key, b.key));
-}
-
-// One object for the app's life: screens reload their list whenever the storage object changes.
-const SHARED: R2Connection = { id: BUILTIN_R2_ID, name: 'Shared storage', accountId: '', bucket: 'Shared drive' };
-
-export function sharedDriveStorage(): R2Connection | null {
-  return sharedDriveIsUnlocked() ? SHARED : null;
-}
-
-export async function listSharedDrivePage(continuationToken?: string): Promise<SharedListPage> {
-  const query = continuationToken ? '?continuationToken=' + encodeURIComponent(continuationToken) : '';
-  return requestJson<SharedListPage>('/api/shared-drive/list' + query, { method: 'GET', headers: authorization() });
-}
-
-/** Protected stream URL plus in-memory bearer header; Render checks every request/range. */
-export function getSharedDriveStreamSource(key: string): { url: string; headers: Record<string, string> } {
-  const encodedKey = key.split('/').map((part) => encodeURIComponent(part)).join('/');
-  return { url: baseUrl() + '/api/shared-drive/stream/' + encodedKey, headers: authorization() };
-}
-
-/**
- * A failed native download only reports the status number. Asks for the first byte of the
- * same file, so the server's own explanation can be shown.
- */
-export async function explainSharedDriveFailure(url: string, headers: Record<string, string> = {}): Promise<string> {
-  const abort = new AbortController();
-  const timeout = setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS);
-  try {
-    const response = await streamingFetch(url, { headers: { ...headers, Range: 'bytes=0-0' }, signal: abort.signal });
-    if (response.ok) return 'The server sends the first byte of this file, but failed on the download. Check the Render logs.';
-    const text = (await response.text()).trim();
-    let detail = text;
-    try {
-      detail = (JSON.parse(text) as ApiError).error ?? text;
-    } catch {
-      // Not JSON: show the text itself, unless it is a whole error page.
-      if (text.startsWith('<')) detail = '';
-    }
-    return detail ? `Server says: ${detail.slice(0, 200)}` : 'The server gave no reason. Check the Render logs.';
-  } catch {
-    return 'The server could not be reached for details. Check the Render logs.';
-  } finally {
-    clearTimeout(timeout);
-    // Stops the rest of the file from arriving if the range was ignored.
-    abort.abort();
+  const result = await requestCredentials(password.trim());
+  const accountId = parseAccountId(String(result.accountId ?? ''));
+  const { bucket, accessKeyId, secretAccessKey, sessionToken, expiresIn = DEFAULT_LIFE_S } = result;
+  if (!accountId || !bucket || !accessKeyId || !secretAccessKey || !(expiresIn > 0)) {
+    throw new Error('The shared-drive server did not send usable storage credentials.');
   }
+  session = {
+    storage: { id: BUILTIN_R2_ID, name: 'Shared storage', accountId, bucket },
+    credentials: { accountId, bucket, accessKeyId, secretAccessKey, sessionToken },
+    expiresAt: Date.now() + expiresIn * 1000,
+  };
 }

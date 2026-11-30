@@ -7,6 +7,8 @@ export type R2Credentials = {
   bucket: string;
   accessKeyId: string;
   secretAccessKey: string;
+  /** Only for temporary credentials. */
+  sessionToken?: string;
 };
 
 /** R2 copies at most about 5 GiB in one request, which is how a rename works. */
@@ -45,6 +47,7 @@ export function presignR2Url(credentials: R2Credentials, key: string, expires = 
     ['X-Amz-Date', amzDate],
     ['X-Amz-Expires', String(expires)],
     ['X-Amz-SignedHeaders', 'host'],
+    ...(credentials.sessionToken ? [['X-Amz-Security-Token', credentials.sessionToken] as [string, string]] : []),
   ]);
   const request = ['GET', path, query, `host:${hostOf(credentials)}\n`, 'host', 'UNSIGNED-PAYLOAD'].join('\n');
   return `https://${hostOf(credentials)}${path}?${query}&X-Amz-Signature=${sign(credentials, amzDate, request).signature}`;
@@ -72,6 +75,7 @@ function signedRequest(
     'x-amz-content-sha256': payloadHash,
     'x-amz-date': amzDate,
     ...normalizedExtra,
+    ...(credentials.sessionToken ? { 'x-amz-security-token': credentials.sessionToken } : {}),
   };
   const signedHeaderNames = Object.keys(canonicalHeaders).sort();
   const signedHeaders = signedHeaderNames.join(';');
@@ -85,6 +89,7 @@ function signedRequest(
     url,
     headers: {
       ...normalizedExtra,
+      ...(credentials.sessionToken ? { 'x-amz-security-token': credentials.sessionToken } : {}),
       'x-amz-content-sha256': payloadHash,
       'x-amz-date': amzDate,
       Authorization: `AWS4-HMAC-SHA256 Credential=${credentials.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
@@ -124,7 +129,7 @@ async function assertOk(response: Response, body = ''): Promise<void> {
   if (body.includes('RequestTimeTooSkewed')) throw new Error("Your phone's clock is wrong. Set date and time to automatic.");
   const serverMessage = xmlValue(body, 'Message');
   if (response.status === 401 || response.status === 403) {
-    throw new Error('R2 denied this request. Check the Access Key ID, Secret Access Key, and Object Read & Write permission for this bucket.');
+    throw new Error('R2 denied this request. Check the Access Key ID, Secret Access Key, and the token permission for this bucket.');
   }
   if (response.status === 404) {
     throw new Error('The R2 bucket or object was not found. Check the account ID, bucket name, and object key.');

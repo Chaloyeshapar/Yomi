@@ -5,7 +5,7 @@ import { ActivityIndicator, Alert, FlatList, RefreshControl, View } from 'react-
 import { Card, LayoutButton, useColumns } from '../../components/layout';
 import { R2Thumbnail } from '../../components/r2-thumbnail';
 import { Button, Empty, IconButton, Prompt, Row } from '../../components/ui';
-import { listSharedR2Videos, lockSharedDrive, sharedDriveStorage } from '../../lib/shared-drive';
+import { lockSharedDrive, sharedDriveStorage } from '../../lib/shared-drive';
 import { formatSize } from '../../lib/format';
 import { play } from '../../lib/play';
 import { listR2Videos } from '../../lib/r2';
@@ -40,7 +40,7 @@ export default function R2StorageScreen() {
     setLoading(true);
     setError('');
     try {
-      setObjects(id === BUILTIN_R2_ID ? await listSharedR2Videos() : await listR2Videos(await r2Credentials(storage.id)));
+      setObjects(await listR2Videos(await r2Credentials(storage.id)));
     } catch (cause) {
       setError(message(cause));
     } finally {

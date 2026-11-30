@@ -89,3 +89,13 @@ test('presigned links match the AWS reference implementation', () => {
   assert.ok(url.startsWith('https://abc.r2.cloudflarestorage.com/my-bucket/Movies/My%20Film%20%282024%29%20%5B1080p%5D.mkv?'));
   assert.ok(url.endsWith('&X-Amz-Signature=74d0fd01e11d09930d7f82b45dbeb183dd77861c88425c9312ebd9484beeb778'));
 });
+
+test('temporary credentials add their token to a signed link', () => {
+  const credentials = { accountId: 'a'.repeat(32), bucket: 'videos', accessKeyId: 'id', secretAccessKey: 'secret' };
+  const when = new Date('2026-01-01T00:00:00Z');
+  const plain = new URL(presignR2Url(credentials, "World's film.mp4", 60, when));
+  const temporary = new URL(presignR2Url({ ...credentials, sessionToken: 'a+b/c=' }, "World's film.mp4", 60, when));
+  assert.equal(plain.searchParams.get('X-Amz-Security-Token'), null);
+  assert.equal(temporary.searchParams.get('X-Amz-Security-Token'), 'a+b/c=');
+  assert.notEqual(temporary.searchParams.get('X-Amz-Signature'), plain.searchParams.get('X-Amz-Signature'));
+});

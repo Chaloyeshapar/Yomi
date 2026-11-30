@@ -9,7 +9,7 @@ import { useSyncExternalStore } from 'react';
 import { Alert } from 'react-native';
 
 import { safeDecode } from './format';
-import { explainSharedDriveFailure, getSharedDriveStreamSource, lockSharedDrive, sharedDriveIsUnlocked, unlockSharedDrive } from './shared-drive';
+import { lockSharedDrive, sharedDriveIsUnlocked, sharedDriveSecondsLeft, unlockSharedDrive } from './shared-drive';
 import { presignR2Url } from './r2';
 import { r2Credentials } from './r2-library';
 import { baseName, BUILTIN_R2_ID, localFileName, r2Uri, type R2ListedObject } from './r2-utils';
@@ -19,8 +19,8 @@ import type { DownloadJob, R2Connection, R2Download } from './types';
 
 /** Space left free on the storage being written to. */
 const SPARE = 50_000_000;
-/** Signed links last 12 hours; stop using one a little before that. */
-const LINK_LIFE = 11 * 60 * 60_000;
+/** Longest a link for a shared video is signed for, in seconds. */
+const LINK_LIFE_S = 12 * 60 * 60;
 
 /* Bytes received so far, kept apart from the saved queue so progress does not hit the disk. */
 let received: Record<string, number> = {};
@@ -60,23 +60,22 @@ const reason = (error: unknown) => (error instanceof Error ? error.message : Str
  * Shared storage locks when its screen closes. A signed link for one video is kept in
  * memory, never saved, so its download can carry on or resume until the app is closed.
  */
-const links = new Map<string, { url: string; headers?: Record<string, string>; at: number }>();
+const links = new Map<string, { url: string; until: number }>();
 const LOCKED = 'Enter the shared storage password to continue.';
 
-async function linkFor(job: DownloadJob): Promise<{ url: string; headers?: Record<string, string> }> {
-  if (job.storageId !== BUILTIN_R2_ID) {
-    return { url: presignR2Url(await r2Credentials(job.storageId), job.key) };
-  }
+async function linkFor(job: DownloadJob): Promise<string> {
+  if (job.storageId !== BUILTIN_R2_ID) return presignR2Url(await r2Credentials(job.storageId), job.key);
   if (sharedDriveIsUnlocked()) {
-    links.set(job.uri, { ...getSharedDriveStreamSource(job.key), at: Date.now() });
+    const life = Math.max(1, Math.min(LINK_LIFE_S, sharedDriveSecondsLeft()));
+    links.set(job.uri, { url: presignR2Url(await r2Credentials(job.storageId), job.key, life), until: Date.now() + life * 1000 });
   }
   const link = links.get(job.uri);
-  if (!link || Date.now() - link.at > LINK_LIFE) throw new Error(LOCKED);
-  return { url: link.url, headers: link.headers };
+  if (!link || link.until <= Date.now()) throw new Error(LOCKED);
+  return link.url;
 }
 
 export const needsPassword = (job: DownloadJob) =>
-  job.storageId === BUILTIN_R2_ID && Date.now() - (links.get(job.uri)?.at ?? 0) > LINK_LIFE;
+  job.storageId === BUILTIN_R2_ID && (links.get(job.uri)?.until ?? 0) <= Date.now();
 
 /** From the Downloads screen: signs links for the unfinished shared videos, then locks again. */
 export async function unlockSharedDownload(password: string, uri: string) {
@@ -117,7 +116,6 @@ async function run(job: DownloadJob) {
   };
   current = handle;
   setJob(uri, { status: 'active', error: undefined });
-  let link: Awaited<ReturnType<typeof linkFor>> | undefined;
 
   try {
     const location = locationOf(job.fileUri);
@@ -131,19 +129,18 @@ async function run(job: DownloadJob) {
     if (!part.exists || have < job.size) {
       // The gallery copy is made on the phone and needs its own room.
       if (freeSpace(location) < job.size - have + SPARE) throw new Error('There is not enough free space.');
-      link = await linkFor(job);
+      const url = await linkFor(job);
       if (stopped) return;
       createEmpty(part.parentDirectory, nameOf(job.fileUri));
       const options = {
-        headers: link.headers,
         onProgress: ({ bytesWritten }: { bytesWritten: number }) => {
           if (!stopped && percentOf(job, bytesWritten) !== percentOf(job, received[uri])) setReceived(uri, bytesWritten);
         },
       };
       // The resume point is simply how much of the file is already on disk.
       const task = have > 0
-        ? DownloadTask.fromSavable({ url: link.url, fileUri: part.uri, isDirectory: false, resumeData: String(have) }, options)
-        : File.createDownloadTask(link.url, part, options);
+        ? DownloadTask.fromSavable({ url, fileUri: part.uri, isDirectory: false, resumeData: String(have) }, options)
+        : File.createDownloadTask(url, part, options);
       cancelTask = () => task.cancel();
       await Promise.race([have > 0 ? task.resumeAsync() : task.downloadAsync(), aborted]);
       cancelTask = () => {};
@@ -152,17 +149,12 @@ async function run(job: DownloadJob) {
     await finish(job);
   } catch (error) {
     if (stopped) return;
-    let message = reason(error);
+    const message = reason(error);
     // A refused link is no use again.
     const unauthorized = /HTTP 40[13]|status(?:Code)?[=: ]+40[13]/i.test(message);
     if (unauthorized) { links.delete(uri); if (job.storageId === BUILTIN_R2_ID) lockSharedDrive(); }
     if (message === LOCKED || unauthorized) setJob(uri, { status: 'paused', error: LOCKED });
     else {
-      if (job.storageId === BUILTIN_R2_ID && link && /HTTP 5\d\d/.test(message)) {
-        message = `The shared-drive server failed (${message.match(/HTTP 5\d\d/)?.[0]}). ${reason(await explainSharedDriveFailure(link.url, link.headers))}`;
-        // Paused or cancelled while asking.
-        if (stopped) return;
-      }
       setJob(uri, { status: 'failed', error: message });
       Alert.alert(`Could not download "${job.name}"`, message);
     }

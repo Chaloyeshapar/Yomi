@@ -1,5 +1,5 @@
 /**
- * Render base URL is public app configuration. R2 passwords and bucket keys stay on Render.
+ * Render base URL is public app configuration. The password and bucket keys are kept on Render, never in this app's source or build.
  */
 module.exports = ({ config }) => {
   const projectId = config.extra?.eas?.projectId;

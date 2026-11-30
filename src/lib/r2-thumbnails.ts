@@ -10,7 +10,7 @@ import { fetch } from 'expo/fetch';
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
-import { getSharedDriveStreamSource, lockSharedDrive, sharedDriveIsUnlocked } from './shared-drive';
+import { sharedDriveIsUnlocked } from './shared-drive';
 import { presignR2Url } from './r2';
 import { sha256Hex } from './r2-crypto';
 import { findDownload, r2Credentials } from './r2-library';
@@ -20,11 +20,6 @@ import { thumbnailParts, TooLarge, type Part } from './thumbnail-parts';
 
 const TIMEOUT_MS = 30_000;
 
-async function objectUrl(storageId: string, key: string): Promise<{ url: string; headers?: Record<string, string> }> {
-  return storageId === BUILTIN_R2_ID
-    ? getSharedDriveStreamSource(key)
-    : { url: presignR2Url(await r2Credentials(storageId), key) };
-}
 /** Each try can use data, so a video that keeps failing is left alone until a restart. */
 const MAX_TRIES = 2;
 
@@ -89,12 +84,11 @@ function loaded(player: VideoPlayer) {
 }
 
 /** Downloads exactly the range asked for, or nothing at all. */
-async function readRange(url: string, offset: number, length: number, headers: Record<string, string> = {}, lockOnUnauthorized = false): Promise<Uint8Array> {
+async function readRange(url: string, offset: number, length: number): Promise<Uint8Array> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
   try {
-    const response = await fetch(url, { headers: { ...headers, Range: `bytes=${offset}-${offset + length - 1}` }, signal: abort.signal });
-    if (response.status === 401 && lockOnUnauthorized) lockSharedDrive();
+    const response = await fetch(url, { headers: { Range: `bytes=${offset}-${offset + length - 1}` }, signal: abort.signal });
     // Anything else would mean the whole video is on its way.
     if (response.status !== 206) {
       abort.abort();
@@ -163,10 +157,10 @@ async function capture({ id, storageId, object }: Job): Promise<string> {
   const download = findDownload(storageId, object.key, object.size);
   const poster = object.poster;
   if (!download && poster && poster.size <= config.maxKB * 1000) {
-    const source = await objectUrl(storageId, poster.key);
+    const url = presignR2Url(await r2Credentials(storageId), poster.key);
     const posterFile = new File(folder(), fileName(id) + '-poster' + poster.key.slice(poster.key.lastIndexOf('.')));
     try {
-      writeParts(posterFile, [{ offset: 0, bytes: await readRange(source.url, 0, poster.size, source.headers, storageId === BUILTIN_R2_ID) }]);
+      writeParts(posterFile, [{ offset: 0, bytes: await readRange(url, 0, poster.size) }]);
       await savePoster(posterFile, target, config);
       return target.uri;
     } finally {
@@ -177,9 +171,9 @@ async function capture({ id, storageId, object }: Job): Promise<string> {
   const sample = new File(folder(), `${fileName(id)}.${/\.([a-z0-9]{1,5})$/i.exec(object.key)?.[1] ?? 'mp4'}`);
   try {
     if (!download) {
-      const source = await objectUrl(storageId, object.key);
+      const url = presignR2Url(await r2Credentials(storageId), object.key);
       try {
-        writeParts(sample, await thumbnailParts(object.size, (offset, length) => readRange(source.url, offset, length, source.headers, storageId === BUILTIN_R2_ID), config.maxKB * 1000));
+        writeParts(sample, await thumbnailParts(object.size, (offset, length) => readRange(url, offset, length), config.maxKB * 1000));
       } catch (error) {
         // Remember videos over the data limit so even their start is not fetched again.
         if (error instanceof TooLarge) markerFor(id).create({ overwrite: true });

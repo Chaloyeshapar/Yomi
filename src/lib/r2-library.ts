@@ -7,13 +7,14 @@ import * as SecureStore from 'expo-secure-store';
 import { deleteR2Object, renameR2Object, type R2Credentials } from './r2';
 import { baseName, BUILTIN_R2_ID, r2Uri, renamedKey, type R2ListedObject } from './r2-utils';
 import { r2AccessKeyKey, r2SecretKeyKey } from './secrets';
+import { sharedDriveCredentials } from './shared-drive';
 import { locationOf, sdCard } from './storage';
 import { forgetHistory, r2DownloadsStore, r2Store, renameItem } from './store';
 import type { R2Download } from './types';
 
 export async function r2Credentials(storageId: string): Promise<R2Credentials> {
   if (storageId === BUILTIN_R2_ID) {
-    throw new Error('Shared storage uses the authenticated Render API, not app-side R2 credentials.');
+    return sharedDriveCredentials();
   }
   const storage = r2Store.get().find((item) => item.id === storageId);
   if (!storage) throw new Error('This R2 storage was removed from Yomi.');
