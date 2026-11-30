@@ -69,19 +69,11 @@ The shared drive is a Cloudflare R2 bucket that opens with a password. A server 
 
 The app keeps the credentials in memory only. Leaving the shared drive, or closing the app, discards them, and the password is asked again. A download already queued keeps a signed link for that one video, also in memory only, so it can finish.
 
-> **Use a read-only key.** Anyone who knows the password receives these credentials and could use them outside Yomi. Create a separate R2 API token with **Object Read only** permission, scoped to this one bucket. Never hand out a key that can write or delete. Changing the password does not revoke credentials already received: delete the token in Cloudflare and make a new one.
-
 ### Server
 
-Add the route described in [`server/shared_drive.py`](server/shared_drive.py) to your Render service, with these environment variables:
+The server provides `POST /api/shared-drive/credentials`. It takes `{"password":"..."}` and returns `accountId`, `bucket`, `accessKeyId`, `secretAccessKey`, `sessionToken` and `expiresIn` (seconds), or `{"error":"..."}` with a 4xx or 5xx status.
 
-| Name | Meaning |
-| --- | --- |
-| `R2PASS` | Password users enter in Yomi. Use a long one (12 digits or more) |
-| `R2_ACCOUNT_ID` | Cloudflare Account ID |
-| `R2_BUCKET_NAME` (or `R2_BUCKET`) | Shared bucket name |
-| `R2_APP_ACCESS_KEY_ID` | Access Key ID of the **read-only** token |
-| `R2_APP_SECRET_ACCESS_KEY` | Secret Access Key of the **read-only** token |
+Return [temporary credentials](https://developers.cloudflare.com/r2/api/s3/temporary-credentials/) limited to `object-read-only` on the one bucket, never a key that can write or delete: anyone who knows the password receives them and could use them outside Yomi. Rate-limit wrong passwords and use a long one.
 
 ### Expo
 
