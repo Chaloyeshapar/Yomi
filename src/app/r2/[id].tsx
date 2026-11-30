@@ -5,10 +5,10 @@ import { ActivityIndicator, Alert, FlatList, RefreshControl, View } from 'react-
 import { Card, LayoutButton, useColumns } from '../../components/layout';
 import { R2Thumbnail } from '../../components/r2-thumbnail';
 import { Button, Empty, IconButton, Prompt, Row } from '../../components/ui';
-import { lockSharedDrive, sharedDriveStorage } from '../../lib/shared-drive';
+import { listSharedR2Videos, lockSharedDrive, sharedDriveStorage } from '../../lib/shared-drive';
 import { formatSize } from '../../lib/format';
 import { play } from '../../lib/play';
-import { listR2Videos, listSharedR2Videos } from '../../lib/r2';
+import { listR2Videos } from '../../lib/r2';
 import {
   cancelDownload, downloadVideo, pauseDownload, percentOf, useReceivedBytes,
 } from '../../lib/downloads';
