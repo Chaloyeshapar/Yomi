@@ -39,7 +39,16 @@ function SliderRow({ setting }: { setting: Extract<Setting, { type: 'slider' }> 
         maximumTrackTintColor={colors.border}
         thumbTintColor={colors.primary}
         onValueChange={setDraft}
-        onSlidingComplete={(v) => { setPrefs({ [setting.key]: Math.round(v * 100) / 100 }); setDraft(null); }}
+        onSlidingComplete={(v) => {
+          const next = Math.round(v * 100) / 100;
+          if (next !== stored) {
+            setPrefs({ [setting.key]: next });
+            if (setting.key === 'thumbnailMaxKB' || setting.key === 'thumbnailWidth' || setting.key === 'thumbnailQuality') {
+              clearR2Thumbnails();
+            }
+          }
+          setDraft(null);
+        }}
       />
     </View>
   );
