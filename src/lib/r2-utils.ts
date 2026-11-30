@@ -9,7 +9,7 @@ export type R2ListedObject = {
   poster?: { key: string; size: number };
 };
 
-/** The password-locked storage that ships with the app. It is read-only and never backed up. */
+/** Stable ID for the server-authenticated shared drive; preserve it for saved history and downloads. */
 export const BUILTIN_R2_ID = 'builtin-r2';
 
 export const baseName = (key: string) => key.slice(key.lastIndexOf('/') + 1);
