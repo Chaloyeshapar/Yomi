@@ -11,7 +11,7 @@ import { layoutAreas, layoutOf, setAllLayouts, setLayout, type Layout } from '..
 import { playerButtons } from '../../lib/player-buttons';
 import { useLibrary, groupFolders } from '../../lib/library';
 import { clearR2Thumbnails } from '../../lib/r2-thumbnails';
-import { thumbnailConfig } from '../../lib/thumbnail-config';
+import { getThumbnailConfig } from '../../lib/thumbnail-config';
 import { sections, type Setting } from '../../lib/settings-schema';
 import { defaultPrefs, playbackStore, prefsStore, searchStore, setPrefs } from '../../lib/store';
 import { ButtonPreview } from '../../player/Controls';
@@ -212,7 +212,7 @@ export default function SettingsSection() {
 
       {section === 'network' && (
         <Group>
-          <Row icon="trash" iconColor="#8E8E93" title="Clear saved thumbnails" subtitle={`Each new thumbnail uses at most ${thumbnailConfig.maxKB} KB`} onPress={() => { clearR2Thumbnails(); Alert.alert('Thumbnails cleared'); }} />
+          <Row icon="trash" iconColor="#8E8E93" title="Clear saved thumbnails" subtitle={`Each new thumbnail uses at most ${getThumbnailConfig().maxKB} KB`} onPress={() => { clearR2Thumbnails(); Alert.alert('Thumbnails cleared'); }} />
         </Group>
       )}
 
