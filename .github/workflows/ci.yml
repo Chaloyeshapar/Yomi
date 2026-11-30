@@ -2,7 +2,7 @@ name: Expo app checks
 
 on:
   push:
-    branches: [main, shared-drive-ota-thumbnail-settings]
+    branches: [main, shared-drive-ota-thumbnail-settings, noti]
   pull_request:
     branches: [main]
   workflow_dispatch:
