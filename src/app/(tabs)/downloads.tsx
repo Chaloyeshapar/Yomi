@@ -86,9 +86,10 @@ export default function DownloadsScreen() {
   const received = useReceivedBytes();
   const downloads = r2DownloadsStore.use();
   // Re-read the storage line when the choice changes.
-  prefsStore.use();
+  const { downloadsButton } = prefsStore.use();
   const columns = useColumns('downloads');
   const [locked, setLocked] = useState<DownloadJob | null>(null);
+  const colors = useColors();
 
   const location = chosenLocation();
   const missing = location === 'sd' && !sdCard();
@@ -120,7 +121,15 @@ export default function DownloadsScreen() {
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 120, flexGrow: 1 }}>
-      <Tabs.Screen options={{ headerRight: () => <View style={{ paddingRight: 4 }}><LayoutButton area="downloads" /></View> }} />
+      <Tabs.Screen
+        options={{
+          headerRight: () => <View style={{ paddingRight: 4 }}><LayoutButton area="downloads" /></View>,
+          // Opened from the Videos header, it needs a way back.
+          headerLeft: downloadsButton === 'home'
+            ? () => <IconButton icon="arrow-back" label="Back to Videos" color={colors.text} onPress={() => router.navigate('/')} />
+            : undefined,
+        }}
+      />
       <Group>
         <Row chevron icon="save" iconColor="#8E8E93" title={`Saving to ${locationName(location)}`}
           subtitle={missing ? 'SD card not found' : `${formatSize(freeSpace(location))} free`}

@@ -65,6 +65,8 @@ export const defaultPrefs = {
   holdToSpeed: true,
   longPressSpeed: 2,
   // Network downloads
+  /** Where Downloads is opened from: a tab in the bar, or an icon at the top of Videos. */
+  downloadsButton: 'tab',
   r2DownloadsToGallery: false,
   /** Maximum data used to create one cached R2 thumbnail, in KB. */
   thumbnailMaxKB: 500,

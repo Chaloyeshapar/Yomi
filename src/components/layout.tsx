@@ -16,10 +16,11 @@ export function useColumns(area: LayoutArea) {
 }
 
 /** The header button that switches the current screen. */
-export function LayoutButton({ area }: { area: LayoutArea }) {
+export function LayoutButton({ area, size }: { area: LayoutArea; size?: number }) {
   const grid = layoutOf(prefsStore.use(), area) === 'grid';
   return (
     <IconButton
+      size={size}
       icon={grid ? 'list-outline' : 'grid-outline'}
       label={grid ? 'Switch to list view' : 'Switch to grid view'}
       onPress={() => setLayout(area, grid ? 'list' : 'grid')}

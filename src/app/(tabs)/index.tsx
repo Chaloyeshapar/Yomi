@@ -11,7 +11,7 @@ import { TAB_BAR_HEIGHT } from '../../components/tab-bar';
 import { Button, Empty, Fab, IconButton, Row } from '../../components/ui';
 import { chooseMoreVideos, groupFolders, refreshLibrary, sortFolders, sortVideos, treeLevel, treeRoot, useLibrary } from '../../lib/library';
 import { play } from '../../lib/play';
-import { historyStore, playbackStore, prefsStore, setPrefs } from '../../lib/store';
+import { downloadJobsStore, historyStore, playbackStore, prefsStore, setPrefs } from '../../lib/store';
 import { useColors } from '../../theme';
 
 export default function VideosScreen() {
@@ -21,6 +21,10 @@ export default function VideosScreen() {
   const playback = playbackStore.use();
   const { status, videos, allVideos, canAskAgain, limited, error } = useLibrary();
   const [settings, setSettings] = useState(false);
+  const downloadsHere = prefs.downloadsButton === 'home';
+  const downloading = downloadJobsStore.use().length > 0;
+  // Smaller icons when there are five, so the title still fits on narrow phones.
+  const iconSize = downloadsHere ? 20 : 22;
 
   // The most recently played item that is still around.
   const recent = [...history].sort((a, b) => (playback[b.uri]?.lastPlayed ?? 0) - (playback[a.uri]?.lastPlayed ?? 0))[0];
@@ -54,7 +58,7 @@ export default function VideosScreen() {
   else if (!videos.length)
     content = (
       <Empty icon="film-outline" title="No videos found"
-        detail={limited ? 'Yomi can only see the videos you picked for it.' : error || 'Videos on your phone and SD card appear here. Downloads are in the Downloads tab.'}>
+        detail={limited ? 'Yomi can only see the videos you picked for it.' : error || 'Videos on your phone and SD card appear here. Downloaded videos are under Downloads.'}>
         {limited && <Button label="Allow more videos" onPress={() => void chooseMoreVideos()} />}
         <Button label="Scan again" quiet={limited} onPress={() => void refreshLibrary(true)} />
         <Button label="Open app settings" quiet onPress={() => void Linking.openSettings()} />
@@ -76,10 +80,14 @@ export default function VideosScreen() {
           headerLeft: () => <Image source={require('../../../assets/images/logo.png')} tintColor={colors.text} style={{ width: 30, height: 30, marginLeft: 16 }} />,
           headerRight: () => (
             <View style={{ flexDirection: 'row', paddingRight: 4 }}>
-              <IconButton icon="search" label="Search" onPress={() => router.push('/search')} />
-              <LayoutButton area="home" />
-              <IconButton icon="options-outline" label="Quick settings" onPress={() => setSettings(true)} />
-              <IconButton icon="settings-outline" label="Settings" onPress={() => router.push('/settings')} />
+              {downloadsHere && (
+                <IconButton size={iconSize} icon={downloading ? 'arrow-down-circle' : 'download-outline'}
+                  label={downloading ? 'Downloads, unfinished downloads waiting' : 'Downloads'} onPress={() => router.navigate('/downloads')} />
+              )}
+              <IconButton size={iconSize} icon="search" label="Search" onPress={() => router.push('/search')} />
+              <LayoutButton area="home" size={iconSize} />
+              <IconButton size={iconSize} icon="options-outline" label="Quick settings" onPress={() => setSettings(true)} />
+              <IconButton size={iconSize} icon="settings-outline" label="Settings" onPress={() => router.push('/settings')} />
             </View>
           ),
         }}

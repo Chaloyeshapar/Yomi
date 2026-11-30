@@ -1,5 +1,6 @@
 /** Shared R2 storage, authenticated by the Render bot. No bucket keys live in the app. */
 import Constants from 'expo-constants';
+import { fetch as streamingFetch } from 'expo/fetch';
 
 import { naturalCompare } from './format';
 import * as SecureStore from 'expo-secure-store';
@@ -108,9 +109,11 @@ export async function listSharedR2Videos(): Promise<R2ListedObject[]> {
   return videosWithPosters(objects).sort((a, b) => naturalCompare(a.key, b.key));
 }
 
+// One object for the app's life: screens reload their list whenever the storage object changes.
+const SHARED: R2Connection = { id: BUILTIN_R2_ID, name: 'Shared storage', accountId: '', bucket: 'Shared drive' };
+
 export function sharedDriveStorage(): R2Connection | null {
-  if (!sharedDriveIsUnlocked()) return null;
-  return { id: BUILTIN_R2_ID, name: 'Shared storage', accountId: '', bucket: 'Shared drive' };
+  return sharedDriveIsUnlocked() ? SHARED : null;
 }
 
 export async function listSharedDrivePage(continuationToken?: string): Promise<SharedListPage> {
@@ -122,4 +125,32 @@ export async function listSharedDrivePage(continuationToken?: string): Promise<S
 export function getSharedDriveStreamSource(key: string): { url: string; headers: Record<string, string> } {
   const encodedKey = key.split('/').map((part) => encodeURIComponent(part)).join('/');
   return { url: baseUrl() + '/api/shared-drive/stream/' + encodedKey, headers: authorization() };
+}
+
+/**
+ * A failed native download only reports the status number. Asks for the first byte of the
+ * same file, so the server's own explanation can be shown.
+ */
+export async function explainSharedDriveFailure(url: string, headers: Record<string, string> = {}): Promise<string> {
+  const abort = new AbortController();
+  const timeout = setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const response = await streamingFetch(url, { headers: { ...headers, Range: 'bytes=0-0' }, signal: abort.signal });
+    if (response.ok) return 'The server sends the first byte of this file, but failed on the download. Check the Render logs.';
+    const text = (await response.text()).trim();
+    let detail = text;
+    try {
+      detail = (JSON.parse(text) as ApiError).error ?? text;
+    } catch {
+      // Not JSON: show the text itself, unless it is a whole error page.
+      if (text.startsWith('<')) detail = '';
+    }
+    return detail ? `Server says: ${detail.slice(0, 200)}` : 'The server gave no reason. Check the Render logs.';
+  } catch {
+    return 'The server could not be reached for details. Check the Render logs.';
+  } finally {
+    clearTimeout(timeout);
+    // Stops the rest of the file from arriving if the range was ignored.
+    abort.abort();
+  }
 }

@@ -20,10 +20,11 @@ const languages: [string, string][] = [
 
 export const sections: Record<string, { title: string; summary: string; icon: IconName; color: string; settings: Setting[] }> = {
   appearance: {
-    title: 'Appearance', summary: 'Liquid glass, theme, tabs', icon: 'color-palette', color: '#007AFF',
+    title: 'Appearance', summary: 'Liquid glass, theme, tabs, downloads button', icon: 'color-palette', color: '#007AFF',
     settings: [
       toggle('liquidGlass', 'Liquid glass', 'Translucent, blurred surfaces. Blur needs Android 12 or newer'),
       toggle('showPlaylists', 'Playlists tab', 'Show playlists in the tab bar'),
+      choice('downloadsButton', 'Downloads button', [['tab', 'Tab in the bottom bar'], ['home', 'Icon at the top of Videos']]),
       choice('theme', 'Theme', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]),
       toggle('amoled', 'High contrast dark theme', 'Pure black background'),
     ],

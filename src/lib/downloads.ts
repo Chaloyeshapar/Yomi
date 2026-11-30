@@ -9,7 +9,7 @@ import { useSyncExternalStore } from 'react';
 import { Alert } from 'react-native';
 
 import { safeDecode } from './format';
-import { getSharedDriveStreamSource, lockSharedDrive, sharedDriveIsUnlocked, unlockSharedDrive } from './shared-drive';
+import { explainSharedDriveFailure, getSharedDriveStreamSource, lockSharedDrive, sharedDriveIsUnlocked, unlockSharedDrive } from './shared-drive';
 import { presignR2Url } from './r2';
 import { r2Credentials } from './r2-library';
 import { baseName, BUILTIN_R2_ID, localFileName, r2Uri, type R2ListedObject } from './r2-utils';
@@ -117,6 +117,7 @@ async function run(job: DownloadJob) {
   };
   current = handle;
   setJob(uri, { status: 'active', error: undefined });
+  let link: Awaited<ReturnType<typeof linkFor>> | undefined;
 
   try {
     const location = locationOf(job.fileUri);
@@ -130,7 +131,7 @@ async function run(job: DownloadJob) {
     if (!part.exists || have < job.size) {
       // The gallery copy is made on the phone and needs its own room.
       if (freeSpace(location) < job.size - have + SPARE) throw new Error('There is not enough free space.');
-      const link = await linkFor(job);
+      link = await linkFor(job);
       if (stopped) return;
       createEmpty(part.parentDirectory, nameOf(job.fileUri));
       const options = {
@@ -151,12 +152,17 @@ async function run(job: DownloadJob) {
     await finish(job);
   } catch (error) {
     if (stopped) return;
-    const message = reason(error);
+    let message = reason(error);
     // A refused link is no use again.
     const unauthorized = /HTTP 40[13]|status(?:Code)?[=: ]+40[13]/i.test(message);
     if (unauthorized) { links.delete(uri); if (job.storageId === BUILTIN_R2_ID) lockSharedDrive(); }
     if (message === LOCKED || unauthorized) setJob(uri, { status: 'paused', error: LOCKED });
     else {
+      if (job.storageId === BUILTIN_R2_ID && link && /HTTP 5\d\d/.test(message)) {
+        message = `The shared-drive server failed (${message.match(/HTTP 5\d\d/)?.[0]}). ${reason(await explainSharedDriveFailure(link.url, link.headers))}`;
+        // Paused or cancelled while asking.
+        if (stopped) return;
+      }
       setJob(uri, { status: 'failed', error: message });
       Alert.alert(`Could not download "${job.name}"`, message);
     }
