@@ -1,8 +1,11 @@
 /** Shared R2 storage, authenticated by the Render bot. No bucket keys live in the app. */
 import Constants from 'expo-constants';
+import * as SecureStore from 'expo-secure-store';
 
 import { BUILTIN_R2_ID, type R2ListPage } from './r2-utils';
 import type { R2Connection } from './types';
+import { r2AccessKeyKey, r2SecretKeyKey } from './secrets';
+import { r2Store } from './store';
 
 type UnlockResponse = { accessToken: string; expiresIn: number };
 type SharedListPage = R2ListPage & { nextContinuationToken?: string | null };
@@ -19,6 +22,15 @@ function baseUrl(): string {
 let session: { token: string; expiresAt: number } | null = null;
 export const hasSharedDrive = () => !!baseUrl();
 export function lockSharedDrive() { session = null; }
+
+/** Remove credentials saved by older builds that unlocked the shared bucket locally. */
+export async function forgetLegacySharedR2Credentials(): Promise<void> {
+  r2Store.set((list) => list.filter((item) => item.id !== BUILTIN_R2_ID));
+  await Promise.all([
+    SecureStore.deleteItemAsync(r2AccessKeyKey(BUILTIN_R2_ID)).catch(() => {}),
+    SecureStore.deleteItemAsync(r2SecretKeyKey(BUILTIN_R2_ID)).catch(() => {}),
+  ]);
+}
 
 export function sharedDriveIsUnlocked(): boolean {
   if (!session || session.expiresAt <= Date.now()) { session = null; return false; }
