@@ -11,7 +11,7 @@ import { layoutAreas, layoutOf, setAllLayouts, setLayout, type Layout } from '..
 import { playerButtons } from '../../lib/player-buttons';
 import { useLibrary, groupFolders } from '../../lib/library';
 import { clearR2Thumbnails } from '../../lib/r2-thumbnails';
-import { thumbnailConfig } from '../../lib/thumbnail-config';
+import { getThumbnailConfig } from '../../lib/thumbnail-config';
 import { sections, type Setting } from '../../lib/settings-schema';
 import { defaultPrefs, playbackStore, prefsStore, searchStore, setPrefs } from '../../lib/store';
 import { ButtonPreview } from '../../player/Controls';
@@ -39,7 +39,16 @@ function SliderRow({ setting }: { setting: Extract<Setting, { type: 'slider' }> 
         maximumTrackTintColor={colors.border}
         thumbTintColor={colors.primary}
         onValueChange={setDraft}
-        onSlidingComplete={(v) => { setPrefs({ [setting.key]: Math.round(v * 100) / 100 }); setDraft(null); }}
+        onSlidingComplete={(v) => {
+          const next = Math.round(v * 100) / 100;
+          if (next !== stored) {
+            setPrefs({ [setting.key]: next });
+            if (setting.key === 'thumbnailMaxKB' || setting.key === 'thumbnailWidth' || setting.key === 'thumbnailQuality') {
+              clearR2Thumbnails();
+            }
+          }
+          setDraft(null);
+        }}
       />
     </View>
   );
@@ -203,7 +212,7 @@ export default function SettingsSection() {
 
       {section === 'network' && (
         <Group>
-          <Row icon="trash" iconColor="#8E8E93" title="Clear saved thumbnails" subtitle={`Each new thumbnail uses at most ${thumbnailConfig.maxKB} KB`} onPress={() => { clearR2Thumbnails(); Alert.alert('Thumbnails cleared'); }} />
+          <Row icon="trash" iconColor="#8E8E93" title="Clear saved thumbnails" subtitle={`Each new thumbnail uses at most ${getThumbnailConfig().maxKB} KB`} onPress={() => { clearR2Thumbnails(); Alert.alert('Thumbnails cleared'); }} />
         </Group>
       )}
 

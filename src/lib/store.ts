@@ -66,6 +66,12 @@ export const defaultPrefs = {
   longPressSpeed: 2,
   // Network downloads
   r2DownloadsToGallery: false,
+  /** Maximum data used to create one cached R2 thumbnail, in KB. */
+  thumbnailMaxKB: 500,
+  /** Target width of cached R2 thumbnails, in pixels. */
+  thumbnailWidth: 160,
+  /** JPEG compression quality for cached R2 thumbnails, from 10 to 90. */
+  thumbnailQuality: 30,
   /** 'internal' or 'sd': where downloads and saved thumbnails go. */
   storageLocation: 'internal',
   r2Thumbnails: false,

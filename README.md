@@ -53,77 +53,47 @@ Yomi uses EAS Update to deliver JavaScript, assets, and dynamic app-config chang
 
 The first build you distribute should include `expo-updates` and this EAS configuration. Since no earlier Yomi builds have been distributed, there is no separate migration build to prepare: make the first public build OTA-ready from the start.
 
-### Rotate the shared R2 password with OTA
+## Thumbnail settings
 
-The shared R2 credentials are encrypted by `scripts/seal-r2.js` whenever Expo resolves `app.config.js`. That happens during both EAS Build and EAS Update. The encrypted value is placed in `Constants.expoConfig.extra.builtinR2`, which the app reads when the shared storage is unlocked.
+Thumbnail behavior is controlled by each user inside **Settings → Network & downloads**. No Expo/EAS thumbnail environment variables are needed. The settings are saved on that phone:
 
-To change only the shared password:
+- **Maximum data per thumbnail:** 32 KB to 2048 KB.
+- **Thumbnail width:** 64 to 480 pixels; height follows the video frame ratio.
+- **JPEG image quality:** 10% to 90%.
 
-1. In the Expo project's **production** environment variables, change `R2PASS` to the new password. Keep `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` unchanged.
-2. Keep all five variables at **Sensitive** visibility. Do not use **Secret** visibility: EAS Update must be able to resolve the local dynamic app config.
-3. Publish the production update:
-
-   ```bash
-   npm run update:production -- --message "Rotate shared R2 password"
-   ```
-
-4. Open Yomi with internet access so it can download the update, then restart the app to apply it. An updated app accepts only the new `R2PASS`.
-
-Use digits only: the app shows a number keypad.
-
-**Changing the password does not cut off anyone who knew the old one.** Older APKs, and phones that have not updated, still open with it, and the keys behind it are unchanged. To shut someone out, create a new R2 token in Cloudflare, delete the old one, put the new keys in the EAS variables, then change `R2PASS` and publish.
-
-The update does not contain the plaintext `R2PASS`. Expo uses it as the encryption password while generating a fresh encrypted payload for the same four R2 settings. No new APK/AAB is needed for a password-only change. The installed build must, however, have been built with `expo-updates` and the production channel configured.
-
-For testing, change `R2PASS` in the EAS `preview` environment and publish with:
-
-```bash
-npm run update:preview -- --message "Test shared R2 password rotation"
-```
-
-### OTA compatibility
-
-- `preview` builds receive the `preview` channel.
-- `production` APKs and `store` AABs receive the `production` channel.
-- Runtime compatibility follows `expo.version` through the `appVersion` policy. Bump the app version and make a new native build whenever native compatibility changes.
-- Updates are downloaded in the background and normally take effect after the app is restarted. Never publish an update that requires native modules or native configuration absent from the target runtime.
-
-## Thumbnail settings (optional)
-
-These Expo environment variables set how R2 thumbnails are made. Use **Plain text** or **Sensitive** visibility.
-
-| Name | Meaning | Default | Allowed |
-| --- | --- | --- | --- |
-| `THUMBNAIL_MAX_KB` | Most data one thumbnail may download | 500 | 32 to 2048 |
-| `THUMBNAIL_WIDTH` | Saved picture width in pixels | 160 | 64 to 480 |
-| `THUMBNAIL_QUALITY` | JPEG quality | 30 | 10 to 90 |
-
-To change them without a new APK, edit the variables and run `npm run update:production -- --message "Change thumbnails"` (or `update:preview`). They apply after the app downloads the update and restarts. Pictures already saved keep their size until **Settings → Network & downloads → Clear saved thumbnails**. Changing the data limit retries videos that were over the old one.
+Changing a thumbnail setting clears cached previews so they are regenerated using the new values. The **Show R2 video thumbnails** switch can disable thumbnail downloads entirely.
 
 ## Shared R2 storage (optional)
 
-A build can include one R2 storage that asks for a password every time it is opened, under **Network → Cloudflare R2 storage → Shared storage**. Users can always add their own storage as well.
+Yomi connects to the shared Cloudflare R2 bucket through the Fileshare bot running on Render. The app never stores or receives the bucket's Access Key ID or Secret Access Key.
 
-Create these environment variables on [expo.dev](https://expo.dev) (project → Environment variables) for each environment you build (`development`, `preview`, `production`), with **Sensitive** visibility:
+### Render environment
+
+Keep the existing server-side R2 settings on the Render bot service:
+
+| Name | Meaning |
+| --- | --- |
+| `R2_ACCOUNT_ID` | Cloudflare Account ID |
+| `R2_BUCKET_NAME` (or `R2_BUCKET`) | Shared bucket name |
+| `R2_ACCESS_KEY_ID` | Server-side R2 access key |
+| `R2_SECRET_ACCESS_KEY` | Server-side R2 secret key |
+| `R2PASS` | Password users enter in Yomi; keep this only in Render |
+
+Use an R2 API token scoped to this bucket with **Object Read** permission. The Fileshare service exposes `/api/shared-drive/unlock`, `/api/shared-drive/list`, and the authenticated byte-range stream at `/api/shared-drive/stream/{key}`.
+
+### Expo environment
+
+Set just one variable in each EAS environment (`development`, `preview`, and `production`):
 
 | Name | Value |
 | --- | --- |
-| `R2PASS` | The access password: digits, 16 or more |
-| `R2_ACCOUNT_ID` | Cloudflare Account ID |
-| `R2_BUCKET` | Bucket name |
-| `R2_ACCESS_KEY_ID` | R2 access key ID |
-| `R2_SECRET_ACCESS_KEY` | R2 secret access key |
+| `BASE_URL` | Root HTTPS URL of the Render bot service, e.g. `https://your-service.onrender.com` |
 
-Set these variables in each EAS environment used for a build or OTA update, with **Sensitive** visibility. The initial APK/AAB embeds the encrypted shared-storage configuration. After that build is OTA-enabled, changing only `R2PASS` in the matching EAS environment and publishing an update rotates the unlock password without rebuilding. For local development, put the same lines in `.env.local` (ignored by git). Do not prefix them with `EXPO_PUBLIC_`.
+Do not set `R2PASS` or any Cloudflare R2 credentials in Expo. Publish an EAS Update after changing `BASE_URL`.
 
-The credentials are encrypted with the configured password whenever Expo resolves the app config for a build or OTA update; neither plaintext password nor plaintext keys are written into git or the update manifest. Know the limits:
+When a user opens Shared storage, Yomi sends the password to Render over HTTPS. Render returns a 12-hour session token held in app memory only. Listing, playback, thumbnail, and download requests send it in an Authorization header; Render verifies it for each request and byte-range read.
 
-- Someone with the app file or a published update can try passwords offline, so a short number is easy to break.
-- Anyone who knows the password can extract the keys. Use an R2 token limited to this bucket with **Object Read only** permission.
-- The app blocks rename and delete for this storage, but anyone who extracts the keys can bypass the app. Only the token permission actually enforces it.
-- The keys are not saved on the phone. History and playlist entries from it play only while it is open; downloads stay playable.
-
-Never commit R2 keys to this repository.
+Changing `R2PASS` and restarting Render invalidates existing API tokens at the next request. An already-streaming response may finish its current transfer. Older APKs or updates that still contain the old encrypted implementation must be updated. If an old build was distributed, rotate the Cloudflare R2 API token too to invalidate any credentials extracted from it.
 
 ## App size
 
