@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { videosWithPosters } from '../src/lib/r2-utils';
+import { thumbnailConfigFromPreferences } from '../src/lib/thumbnail-config-values';
 import { BUDGET, thumbnailParts, TooLarge } from '../src/lib/thumbnail-parts';
 
 const box = (type: string, body: Buffer | number) => {
@@ -74,13 +75,11 @@ test('matches small pictures to videos of the same name', () => {
   assert.deepEqual(result.map((o) => [o.key, o.poster?.key]), [['a/Film.mp4', 'a/Film.jpg'], ['Big.mkv', undefined]]);
 });
 
-test('thumbnail settings fall back to safe values', (t) => {
-  t.mock.method(console, 'warn', () => {});
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { thumbnailConfigFromEnv } = require('../scripts/thumbnail-config');
-  assert.deepEqual(thumbnailConfigFromEnv({}), { maxKB: 500, width: 160, quality: 30 });
-  assert.deepEqual(thumbnailConfigFromEnv({ THUMBNAIL_MAX_KB: '256', THUMBNAIL_WIDTH: '120', THUMBNAIL_QUALITY: '20' }), { maxKB: 256, width: 120, quality: 20 });
-  assert.deepEqual(thumbnailConfigFromEnv({ THUMBNAIL_MAX_KB: '999999', THUMBNAIL_WIDTH: 'big', THUMBNAIL_QUALITY: '0' }), { maxKB: 500, width: 160, quality: 30 });
+test('thumbnail preferences use defaults and stay within safe limits', () => {
+  assert.deepEqual(thumbnailConfigFromPreferences({}), { maxKB: 500, width: 160, quality: 30 });
+  assert.deepEqual(thumbnailConfigFromPreferences({ thumbnailMaxKB: 256, thumbnailWidth: 120, thumbnailQuality: 20 }), { maxKB: 256, width: 120, quality: 20 });
+  assert.deepEqual(thumbnailConfigFromPreferences({ thumbnailMaxKB: 99999, thumbnailWidth: 12, thumbnailQuality: 0 }), { maxKB: 2048, width: 64, quality: 10 });
+  assert.deepEqual(thumbnailConfigFromPreferences({ thumbnailMaxKB: 'bad', thumbnailWidth: null, thumbnailQuality: Number.NaN }), { maxKB: 500, width: 160, quality: 30 });
 });
 
 test('a lower limit is respected', async () => {
