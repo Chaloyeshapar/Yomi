@@ -6,7 +6,7 @@ import { Alert, ScrollView, Text, View } from 'react-native';
 
 import { Card, Cards, LayoutButton, useColumns } from '../../components/layout';
 import { Button, Field, Group, IconButton, Prompt, Row, SectionTitle, Sheet } from '../../components/ui';
-import { hasBuiltinR2, unlockBuiltinR2 } from '../../lib/builtin-r2';
+import { hasSharedDrive, unlockSharedDrive } from '../../lib/shared-drive';
 import { titleFromUri } from '../../lib/format';
 import { passwordKey, r2AccessKeyKey, r2SecretKeyKey } from '../../lib/secrets';
 import { play } from '../../lib/play';
@@ -132,7 +132,7 @@ function UnlockR2({ onClose }: { onClose: () => void }) {
     if (busy || !password.trim()) return;
     setBusy(true);
     try {
-      await unlockBuiltinR2(password);
+      await unlockSharedDrive(password);
       onClose();
       router.push({ pathname: '/r2/[id]', params: { id: BUILTIN_R2_ID } });
     } catch (error) {
@@ -144,7 +144,7 @@ function UnlockR2({ onClose }: { onClose: () => void }) {
   return (
     <Sheet visible title="Open shared storage" onClose={onClose}>
       <Text style={{ color: colors.muted, fontSize: 13, paddingHorizontal: 16 }}>Enter the access password. It is asked every time you open this storage.</Text>
-      <Field label="Password" secureTextEntry keyboardType="number-pad" value={password} onChangeText={setPassword} onSubmitEditing={unlock} editable={!busy} autoFocus />
+      <Field label="Password" secureTextEntry value={password} onChangeText={setPassword} onSubmitEditing={unlock} editable={!busy} autoFocus />
       <View style={{ padding: 16 }}>
         <Button label={busy ? 'Opening…' : 'Open'} onPress={() => void unlock()} />
       </View>
@@ -158,7 +158,7 @@ export default function NetworkScreen() {
   const [dialog, setDialog] = useState<'stream' | 'server' | 'r2' | 'unlock' | null>(null);
   const columns = useColumns('network');
   const grid = columns > 1;
-  const shared = hasBuiltinR2();
+  const shared = hasSharedDrive();
 
   const forget = (id: string, name: string) =>
     Alert.alert('Remove server?', name, [
