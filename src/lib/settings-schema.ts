@@ -48,7 +48,7 @@ export const sections: Record<string, { title: string; summary: string; icon: Ic
       toggle('autoplay', 'Autoplay next video'),
       toggle('autoPip', 'Picture-in-picture on leaving'),
       toggle('backgroundPlay', 'Background playback', 'Keep videos playing after you leave Yomi'),
-      toggle('showMediaNotification', 'System media notification', 'Show video title and playback controls in Android notifications'),
+      toggle('showMediaNotification', 'System media notification', 'Show video title and controls in Android notifications; background playback also shows this notification'),
       toggle('rememberSelections', 'Remember tracks and speed per video'),
       toggle('rememberBrightness', 'Remember player brightness'),
       toggle('showRemaining', 'Show remaining time'),

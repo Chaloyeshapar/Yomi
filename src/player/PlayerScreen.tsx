@@ -271,7 +271,7 @@ export function PlayerScreen() {
     // Keep Android's media controls in the system notification shade independently
     // from whether playback is allowed to continue after leaving Yomi.
     player.showNowPlayingNotification = Platform.OS === 'android'
-      ? prefs.showMediaNotification
+      ? prefs.showMediaNotification || prefs.backgroundPlay
       : prefs.backgroundPlay;
   }, [prefs.backgroundPlay, prefs.showMediaNotification]);
 
