@@ -109,7 +109,8 @@
       ],
       "expo-secure-store",
       "expo-sharing",
-      "expo-image"
+      "expo-image",
+      "./plugins/with-nextlib-video"
     ],
     "experiments": {
       "typedRoutes": false
