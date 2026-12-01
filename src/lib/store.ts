@@ -41,6 +41,7 @@ export const defaultPrefs = {
   autoplay: true,
   autoPip: true,
   backgroundPlay: false,
+  showMediaNotification: true,
   loop: 'off' as LoopMode,
   shuffle: false,
   speed: 1,

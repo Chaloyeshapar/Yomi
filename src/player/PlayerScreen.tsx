@@ -7,7 +7,7 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, VideoView, type AudioTrack, type SubtitleTrack, type VideoSize } from 'expo-video';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Alert, AppState, PixelRatio, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, PixelRatio, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { Glass } from '../components/glass';
 import { Button, Icon } from '../components/ui';
@@ -268,8 +268,12 @@ export function PlayerScreen() {
 
   useEffect(() => {
     player.staysActiveInBackground = prefs.backgroundPlay;
-    player.showNowPlayingNotification = prefs.backgroundPlay;
-  }, [prefs.backgroundPlay]);
+    // Keep Android's media controls in the system notification shade independently
+    // from whether playback is allowed to continue after leaving Yomi.
+    player.showNowPlayingNotification = Platform.OS === 'android'
+      ? prefs.showMediaNotification || prefs.backgroundPlay
+      : prefs.backgroundPlay;
+  }, [prefs.backgroundPlay, prefs.showMediaNotification]);
 
   // System UI, brightness and orientation are borrowed while the player is open.
   useEffect(() => {
