@@ -208,3 +208,11 @@ npm test
 ## License
 
 Yomi is distributed under the [GNU General Public License v3.0](LICENSE).
+
+## Download notification
+
+While a file downloads, Android's notification area shows its name, progress bar, size, what is left, speed and time left. A small foreground service keeps downloads going when you leave Yomi. Turn it off in **Settings → Network & downloads → Download notification**. Android 13 and newer asks once for notification permission.
+
+## Video decoders
+
+`plugins/with-nextlib-video.js` adds [NextLib](https://github.com/anilbeesetti/nextlib) (FFmpeg) to expo-video, so videos the phone's chip cannot decode, such as 10-bit HEVC, play on the processor. `package.json` sets `expo.autolinking.android.buildFromSource` for `expo-video`: without it, Expo uses a prebuilt copy and the plugin's change is ignored. Needs a new APK, not an OTA update.

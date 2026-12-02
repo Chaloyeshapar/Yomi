@@ -103,7 +103,7 @@
             "useLegacyPackaging": true,
             "enableMinifyInReleaseBuilds": true,
             "enableShrinkResourcesInReleaseBuilds": true,
-            "extraProguardRules": "-keep class com.reactnativevolumemanager.** { *; }"
+            "extraProguardRules": "-keep class com.reactnativevolumemanager.** { *; } -keep class io.github.anilbeesetti.nextlib.** { *; } -keep class androidx.media3.decoder.** { *; }"
           }
         }
       ],

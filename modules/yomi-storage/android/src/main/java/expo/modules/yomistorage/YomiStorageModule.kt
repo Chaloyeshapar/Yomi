@@ -1,7 +1,9 @@
 package expo.modules.yomistorage
 
+import android.content.Intent
 import android.net.Uri
 import android.os.Environment
+import androidx.core.content.ContextCompat
 import java.io.File
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
@@ -31,6 +33,33 @@ class YomiStorageModule : Module() {
             "free" to it.usableSpace.toDouble()
           )
         }
+    }
+
+    // Shows, or updates, the ongoing download notification and keeps the app alive for it.
+    Function("showDownload") { title: String, text: String, big: String, percent: Int ->
+      val context = appContext.reactContext ?: return@Function
+      if (!DownloadService.running) {
+        val intent = Intent(context, DownloadService::class.java)
+          .putExtra("title", title).putExtra("text", text).putExtra("big", big).putExtra("percent", percent)
+        try {
+          ContextCompat.startForegroundService(context, intent)
+        } catch (e: Exception) {
+          // Android refused to start it from the background. The notice below still shows.
+        }
+      }
+      DownloadNotifier.showProgress(context, title, text, big, percent)
+    }
+
+    Function("clearDownload") {
+      val context = appContext.reactContext ?: return@Function
+      context.stopService(Intent(context, DownloadService::class.java))
+      DownloadNotifier.clearProgress(context)
+    }
+
+    // A notice that stays after the download ends.
+    Function("showDownloadResult") { title: String, text: String ->
+      val context = appContext.reactContext ?: return@Function
+      DownloadNotifier.showResult(context, title, text)
     }
   }
 }

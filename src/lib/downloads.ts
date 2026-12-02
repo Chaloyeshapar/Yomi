@@ -50,6 +50,8 @@ function clearDownloadProgress(uri: string) {
   notify();
 }
 
+export const subscribeDownloadProgress = subscribe;
+export const downloadProgressSnapshot = () => progress;
 export const useReceivedBytes = () => useSyncExternalStore(subscribe, () => received);
 export const useDownloadProgress = () => useSyncExternalStore(subscribe, () => progress);
 

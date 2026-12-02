@@ -104,6 +104,7 @@ export const sections: Record<string, { title: string; summary: string; icon: Ic
       slider('thumbnailMaxKB', 'Maximum data per thumbnail', 32, 2048, 1, ' KB'),
       slider('thumbnailWidth', 'Thumbnail width', 64, 480, 1, ' px'),
       slider('thumbnailQuality', 'JPEG image quality', 10, 90, 1, '%'),
+      toggle('downloadNotification', 'Download notification', 'Show size, time left and speed in the notification area, and keep downloading when you leave Yomi'),
       toggle('r2DownloadsToGallery', 'Also add new downloads to device Gallery', 'New downloads are always kept inside Yomi for offline playback. Turn this on to also save a copy to the system gallery.'),
     ],
   },

@@ -69,6 +69,8 @@ export const defaultPrefs = {
   /** 'tab' shows Downloads in the bottom bar; 'home' hides the tab and keeps its Videos-header shortcut. */
   downloadsButton: 'tab',
   r2DownloadsToGallery: false,
+  /** Progress, size, time left and speed in the phone's notification area. */
+  downloadNotification: true,
   /** Maximum data used to create one cached R2 thumbnail, in KB. */
   thumbnailMaxKB: 500,
   /** Target width of cached R2 thumbnails, in pixels. */
@@ -109,6 +111,7 @@ function createStore<T>(key: string, initial: T) {
   const store = {
     get,
     set,
+    subscribe,
     /** Persist a complete replacement before publishing it to subscribers. */
     async replace(next: T) {
       await AsyncStorage.setItem(key, JSON.stringify(next));

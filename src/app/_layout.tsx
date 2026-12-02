@@ -7,6 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { DownloadNotice } from '../components/download-notice';
 import { forgetLegacySharedR2Credentials } from '../lib/shared-drive';
+import { startDownloadNotifications } from '../lib/download-notification';
 import { tidyDownloads } from '../lib/downloads';
 import { useLibrarySync } from '../lib/library';
 import { hydrateStores } from '../lib/store';
@@ -50,6 +51,7 @@ export default function RootLayout() {
         console.warn('Could not tidy downloads', error);
       }
       void forgetLegacySharedR2Credentials();
+      startDownloadNotifications();
       setReady(true);
       SplashScreen.hideAsync();
     });
