@@ -211,7 +211,8 @@ async function finish(job: DownloadJob) {
   clearDownloadProgress(job.uri);
   links.delete(job.uri);
 
-  if (!prefsStore.get().r2DownloadsToGallery) return;
+  // The gallery copy is always made on the phone, so it would defeat choosing the SD card.
+  if (!prefsStore.get().r2DownloadsToGallery || locationOf(file.uri) === 'sd') return;
   // Not awaited: the permission question must not hold up the next download.
   void (async () => {
     try {
