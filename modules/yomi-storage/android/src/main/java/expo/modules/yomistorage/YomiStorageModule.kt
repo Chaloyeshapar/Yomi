@@ -37,29 +37,36 @@ class YomiStorageModule : Module() {
 
     // Shows, or updates, the ongoing download notification and keeps the app alive for it.
     Function("showDownload") { title: String, text: String, big: String, percent: Int ->
-      val context = appContext.reactContext ?: return@Function
-      if (!DownloadService.running) {
-        val intent = Intent(context, DownloadService::class.java)
-          .putExtra("title", title).putExtra("text", text).putExtra("big", big).putExtra("percent", percent)
-        try {
-          ContextCompat.startForegroundService(context, intent)
-        } catch (e: Exception) {
-          // Android refused to start it from the background. The notice below still shows.
+      val context = appContext.reactContext
+      if (context != null) {
+        if (!DownloadService.running) {
+          val intent = Intent(context, DownloadService::class.java)
+            .putExtra("title", title).putExtra("text", text).putExtra("big", big).putExtra("percent", percent)
+          try {
+            ContextCompat.startForegroundService(context, intent)
+          } catch (e: Exception) {
+            // Android refused to start it from the background. The notice below still shows.
+          }
         }
+        DownloadNotifier.showProgress(context, title, text, big, percent)
       }
-      DownloadNotifier.showProgress(context, title, text, big, percent)
+      null
     }
 
     Function("clearDownload") {
-      val context = appContext.reactContext ?: return@Function
-      context.stopService(Intent(context, DownloadService::class.java))
-      DownloadNotifier.clearProgress(context)
+      val context = appContext.reactContext
+      if (context != null) {
+        context.stopService(Intent(context, DownloadService::class.java))
+        DownloadNotifier.clearProgress(context)
+      }
+      null
     }
 
     // A notice that stays after the download ends.
     Function("showDownloadResult") { title: String, text: String ->
-      val context = appContext.reactContext ?: return@Function
-      DownloadNotifier.showResult(context, title, text)
+      val context = appContext.reactContext
+      if (context != null) DownloadNotifier.showResult(context, title, text)
+      null
     }
   }
 }
