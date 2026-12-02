@@ -11,7 +11,7 @@ import { Icon } from './ui';
 /** `grid` fills the width of its card; otherwise it is the small picture of a list row. */
 export function R2Thumbnail({ storageId, object, saved, grid }: { storageId: string; object: R2ListedObject; saved: boolean; grid?: boolean }) {
   const colors = useColors();
-  const { r2Thumbnails } = prefsStore.use();
+  const r2Thumbnails = prefsStore.useSelector((p) => p.r2Thumbnails);
   const picture = useR2Thumbnail(storageId, object, r2Thumbnails, useIsFocused());
 
   return (

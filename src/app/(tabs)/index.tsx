@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, View } from 'react-native';
 
 import { LayoutButton } from '../../components/layout';
@@ -14,23 +14,43 @@ import { play } from '../../lib/play';
 import { downloadJobsStore, historyStore, playbackStore, prefsStore, setPrefs } from '../../lib/store';
 import { useColors } from '../../theme';
 
+const openFolder = (f: { path: string }) => router.push({ pathname: '/folder', params: { path: f.path } });
+
 export default function VideosScreen() {
   const colors = useColors();
   const prefs = prefsStore.use();
   const history = historyStore.use();
-  const playback = playbackStore.use();
   const { status, videos, allVideos, canAskAgain, limited, error } = useLibrary();
   const [settings, setSettings] = useState(false);
-  const downloading = downloadJobsStore.use().length > 0;
+  const downloading = downloadJobsStore.useSelector((jobs) => jobs.length > 0);
   // Keep the Downloads shortcut visible whether or not its tab is shown.
   const iconSize = 20;
 
   // The most recently played item that is still around.
-  const recent = [...history].sort((a, b) => (playback[b.uri]?.lastPlayed ?? 0) - (playback[a.uri]?.lastPlayed ?? 0))[0];
+  const recentUri = playbackStore.useSelector((all) => {
+    let uri = '';
+    let at = -1;
+    for (const e of history) {
+      const t = all[e.uri]?.lastPlayed ?? 0;
+      if (t > at) { at = t; uri = e.uri; }
+    }
+    return uri;
+  });
+  const recent = useMemo(() => history.find((e) => e.uri === recentUri), [history, recentUri]);
+  const { sortBy, ascending, viewMode } = prefs;
+  const sort = useMemo(() => ({ sortBy, ascending }), [sortBy, ascending]);
+  const sorted = useMemo(() => sortVideos(videos, sort), [videos, sort]);
+  const level = useMemo(
+    () => (viewMode === 'tree' ? treeLevel(videos, treeRoot(videos)) : { folders: groupFolders(videos), videos: [] as typeof videos }),
+    [videos, viewMode],
+  );
+  const levelFolders = useMemo(() => sortFolders(level.folders, sort), [level, sort]);
+  const levelVideos = useMemo(() => sortVideos(level.videos, sort), [level, sort]);
   const resume = () => {
+    if (!recent) return;
     const index = videos.findIndex((v) => v.uri === recent.uri);
     if (index < 0) return play([recent]);
-    const siblings = sortVideos(videos.filter((v) => v.folder === videos[index].folder), prefs);
+    const siblings = sortVideos(videos.filter((v) => v.folder === videos[index].folder), sort);
     play(siblings, siblings.findIndex((v) => v.uri === recent.uri));
   };
 
@@ -63,13 +83,8 @@ export default function VideosScreen() {
         <Button label="Open app settings" quiet onPress={() => void Linking.openSettings()} />
       </Empty>
     );
-  else if (prefs.viewMode === 'videos') content = <MediaList area="home" videos={sortVideos(videos, prefs)} bottomSpace={180} />;
-  else {
-    const open = (path: string) => router.push({ pathname: '/folder', params: { path } });
-    const level =
-      prefs.viewMode === 'tree' ? treeLevel(videos, treeRoot(videos)) : { folders: groupFolders(videos), videos: [] };
-    content = <MediaList area="home" bottomSpace={180} folders={sortFolders(level.folders, prefs)} videos={sortVideos(level.videos, prefs)} onOpenFolder={(f) => open(f.path)} />;
-  }
+  else if (viewMode === 'videos') content = <MediaList area="home" videos={sorted} bottomSpace={180} />;
+  else content = <MediaList area="home" bottomSpace={180} folders={levelFolders} videos={levelVideos} onOpenFolder={openFolder} />;
 
   return (
     <View style={{ flex: 1 }}>

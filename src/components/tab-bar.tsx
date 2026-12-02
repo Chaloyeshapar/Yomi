@@ -52,7 +52,7 @@ export function GlassTabBar({ tabs, current, onSelect }: {
 }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { liquidGlass } = prefsStore.use();
+  const liquidGlass = prefsStore.useSelector((p) => p.liquidGlass);
   useSyncExternalStore(subscribe, () => version);
   // Android 11 and older cannot blur cheaply.
   const canBlur = liquidGlass && (Platform.OS !== 'android' || Number(Platform.Version) >= 31);

@@ -127,7 +127,7 @@ const subscribe = (listener: () => void) => {
 
 export function useLibrary() {
   const current = useSyncExternalStore(subscribe, () => state);
-  const excluded = prefsStore.use().excludedFolders;
+  const excluded = prefsStore.useSelector((p) => p.excludedFolders);
   const videos = useMemo(
     () => current.videos.filter((v) => !excluded.includes(v.folder)),
     [current.videos, excluded],

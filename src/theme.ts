@@ -40,11 +40,14 @@ export const folderPalette: [string, string][] = [
   ['#FF453A', 'Red'], ['#FF375F', 'Pink'], ['#BF5AF2', 'Purple'], ['#8E8E93', 'Grey'],
 ];
 
+const softDark: Colors = { ...dark, background: '#101012' };
+
 export function useColors(): Colors {
   const system = useColorScheme();
-  const { theme, amoled } = prefsStore.use();
+  const theme = prefsStore.useSelector((p) => p.theme);
+  const amoled = prefsStore.useSelector((p) => p.amoled);
   const isDark = theme === 'system' ? system === 'dark' : theme === 'dark';
   if (!isDark) return light;
   // Dark is already true black; without high contrast it is softened slightly.
-  return amoled ? dark : { ...dark, background: '#101012' };
+  return amoled ? dark : softDark;
 }

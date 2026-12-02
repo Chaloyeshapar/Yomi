@@ -22,7 +22,7 @@ type Props = {
  */
 export function Glass({ children, style, onMedia, blurTarget, backdrop }: Props) {
   const colors = useColors();
-  const { liquidGlass } = prefsStore.use();
+  const liquidGlass = prefsStore.useSelector((p) => p.liquidGlass);
   const dark = onMedia || colors.dark;
 
   const media = backdrop === undefined ? undefined : `rgba(28,28,30,${backdrop})`;

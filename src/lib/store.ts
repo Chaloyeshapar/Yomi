@@ -10,7 +10,7 @@ export const defaultPrefs = {
   // Appearance
   theme: 'system' as 'system' | 'light' | 'dark',
   amoled: false,
-  liquidGlass: true,
+  liquidGlass: false,
   showPlaylists: false,
   folderColors: {} as Record<string, string>,
   // Player buttons
@@ -106,7 +106,17 @@ function createStore<T>(key: string, initial: T) {
   const set = (next: T | ((current: T) => T)) => {
     value = typeof next === 'function' ? (next as (current: T) => T)(value) : next;
     emit();
-    AsyncStorage.setItem(key, JSON.stringify(value)).catch(() => {});
+    persistSoon();
+  };
+  // Writes are batched: playback position changes every few seconds and
+  // serialising the whole map each time costs more than it saves.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const persistSoon = () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = undefined;
+      AsyncStorage.setItem(key, JSON.stringify(value)).catch(() => {});
+    }, 400);
   };
   const store = {
     get,
@@ -119,6 +129,8 @@ function createStore<T>(key: string, initial: T) {
       emit();
     },
     use: () => useSyncExternalStore(subscribe, get),
+    /** Re-render only when the selected part changes (compare by ===). */
+    useSelector: <S,>(select: (state: T) => S): S => useSyncExternalStore(subscribe, () => select(value)),
     async hydrate() {
       try {
         const saved = await AsyncStorage.getItem(key);

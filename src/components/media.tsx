@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import * as Sharing from 'expo-sharing';
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert, BackHandler, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text,
   View,
@@ -23,11 +23,13 @@ function isNew(video: Video, state: PlaybackState | undefined, days: number) {
   return !state?.lastPlayed && Date.now() - video.modified < days * 86_400_000;
 }
 
-function VideoItem({ video, prefs, state, last, grid, selected, selecting, onPress, onLongPress }: {
-  video: Video; prefs: Prefs; state?: PlaybackState; last: boolean; grid: boolean;
-  selected: boolean; selecting: boolean; onPress: () => void; onLongPress: () => void;
+const VideoItem = memo(function VideoItem({ video, index, prefs, last, grid, selected, selecting, onPress, onLongPress }: {
+  video: Video; index: number; prefs: Prefs; last: boolean; grid: boolean;
+  selected: boolean; selecting: boolean; onPress: (video: Video, index: number) => void; onLongPress: (video: Video) => void;
 }) {
   const colors = useColors();
+  // Each row follows only its own saved position, so playing a video does not redraw the list.
+  const state: PlaybackState | undefined = playbackStore.useSelector((all) => all[video.uri]);
   const progress = state && state.duration > 0 ? Math.min(1, state.position / state.duration) : 0;
   const details = [
     prefs.showResolution && video.height ? `${Math.min(video.width, video.height)}p` : null,
@@ -37,8 +39,8 @@ function VideoItem({ video, prefs, state, last, grid, selected, selecting, onPre
 
   return (
     <Pressable
-      onPress={onPress}
-      onLongPress={onLongPress}
+      onPress={() => onPress(video, index)}
+      onLongPress={() => onLongPress(video)}
       accessibilityState={{ selected }}
       android_ripple={{ color: '#8883' }}
       style={[grid ? styles.card : styles.item, selected && { backgroundColor: colors.fill }]}>
@@ -63,7 +65,7 @@ function VideoItem({ video, prefs, state, last, grid, selected, selecting, onPre
       {selecting && !prefs.showThumbnail && <Icon name={selected ? 'checkmark-circle' : 'ellipse-outline'} />}
     </Pressable>
   );
-}
+});
 
 type Entry = { type: 'folder'; folder: Folder } | { type: 'video'; video: Video };
 
@@ -73,7 +75,6 @@ export function MediaList({ area, folders = [], videos, onOpenFolder, empty = 'N
 }) {
   const colors = useColors();
   const prefs = prefsStore.use();
-  const playback = playbackStore.use();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [adding, setAdding] = useState(false);
   const [info, setInfo] = useState<Video | null>(null);
@@ -81,29 +82,38 @@ export function MediaList({ area, folders = [], videos, onOpenFolder, empty = 'N
   const [refreshing, setRefreshing] = useState(false);
 
   const columns = useColumns(area);
-  const picked = videos.filter((v) => selected.has(v.id));
+  const picked = useMemo(() => (selected.size ? videos.filter((v) => selected.has(v.id)) : []), [videos, selected]);
   const selecting = picked.length > 0;
 
-  const lastPlayed = useMemo(() => {
+  const lastPlayed = playbackStore.useSelector((all) => {
     if (!prefs.markLastPlayed) return '';
-    return Object.entries(playback).reduce(
-      (best, [uri, s]) => (s.lastPlayed > best.at ? { uri, at: s.lastPlayed } : best),
-      { uri: '', at: 0 },
-    ).uri;
-  }, [playback, prefs.markLastPlayed]);
+    let uri = '';
+    let at = 0;
+    for (const key in all) if (all[key].lastPlayed > at) { at = all[key].lastPlayed; uri = key; }
+    return uri;
+  });
 
-  const data: Entry[] = [
+  const data = useMemo<Entry[]>(() => [
     ...folders.map((folder) => ({ type: 'folder' as const, folder })),
     ...videos.map((video) => ({ type: 'video' as const, video })),
-  ];
+  ], [folders, videos]);
 
-  const clear = () => setSelected(new Set());
-  const toggle = (id: string) =>
+  const clear = useCallback(() => setSelected(new Set()), []);
+  const toggle = useCallback((id: string) =>
     setSelected((current) => {
       const next = new Set(current);
       if (!next.delete(id)) next.add(id);
       return next;
-    });
+    }), []);
+
+  // Stable handlers keep the memoised rows from redrawing on every selection.
+  const live = useRef({ videos, selecting });
+  useEffect(() => { live.current = { videos, selecting }; }, [videos, selecting]);
+  const pressVideo = useCallback((video: Video, index: number) => {
+    if (live.current.selecting) toggle(video.id);
+    else play(live.current.videos, index);
+  }, [toggle]);
+  const longPressVideo = useCallback((video: Video) => toggle(video.id), [toggle]);
 
   useEffect(() => {
     if (!selecting) return;
@@ -142,6 +152,11 @@ export function MediaList({ area, folders = [], videos, onOpenFolder, empty = 'N
       <FlatList
         key={columns}
         data={data}
+        initialNumToRender={12}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        updateCellsBatchingPeriod={40}
+        removeClippedSubviews={Platform.OS === 'android'}
         numColumns={columns}
         contentInsetAdjustmentBehavior="automatic"
         keyExtractor={(e) => (e.type === 'folder' ? `d:${e.folder.path}` : e.video.id)}
@@ -150,7 +165,7 @@ export function MediaList({ area, folders = [], videos, onOpenFolder, empty = 'N
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); refreshLibrary().finally(() => setRefreshing(false)); }} />
         }
-        renderItem={({ item }) => {
+        renderItem={({ item, index }) => {
           if (item.type === 'folder') {
             const { folder } = item;
             const detail = [
@@ -174,14 +189,14 @@ export function MediaList({ area, folders = [], videos, onOpenFolder, empty = 'N
             <View style={{ width: `${100 / columns}%` }}>
               <VideoItem
                 video={video}
+                index={index - folders.length}
                 prefs={prefs}
-                state={playback[video.uri]}
                 last={lastPlayed === video.uri}
                 grid={columns > 1}
                 selected={selected.has(video.id)}
                 selecting={selecting}
-                onPress={() => (selecting ? toggle(video.id) : play(videos, videos.indexOf(video)))}
-                onLongPress={() => toggle(video.id)}
+                onPress={pressVideo}
+                onLongPress={longPressVideo}
               />
             </View>
           );
