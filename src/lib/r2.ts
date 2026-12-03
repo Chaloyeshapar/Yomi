@@ -147,6 +147,11 @@ export async function testR2Connection(credentials: R2Credentials): Promise<void
 }
 
 export async function listR2Videos(credentials: R2Credentials): Promise<R2ListedObject[]> {
+  return (await listR2Bucket(credentials)).videos;
+}
+
+/** The videos in a bucket, plus how much space everything in it uses. */
+export async function listR2Bucket(credentials: R2Credentials): Promise<{ videos: R2ListedObject[]; usedBytes: number; fileCount: number }> {
   const objects: R2ListedObject[] = [];
   let continuationToken: string | undefined;
   let pageCount = 0;
@@ -172,7 +177,12 @@ export async function listR2Videos(credentials: R2Credentials): Promise<R2Listed
     continuationToken = page.nextContinuationToken;
   } while (true);
 
-  return videosWithPosters(objects).sort((a, b) => naturalCompare(a.key, b.key));
+  return {
+    videos: videosWithPosters(objects).sort((a, b) => naturalCompare(a.key, b.key)),
+    // Every object counts, not only videos, so this matches what the bucket is billed for.
+    usedBytes: objects.reduce((sum, o) => sum + (o.size || 0), 0),
+    fileCount: objects.length,
+  };
 }
 
 export async function deleteR2Object(credentials: R2Credentials, key: string): Promise<void> {

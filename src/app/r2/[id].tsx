@@ -8,7 +8,7 @@ import { Button, Empty, IconButton, Prompt, Row } from '../../components/ui';
 import { lockSharedDrive, sharedDriveStorage } from '../../lib/shared-drive';
 import { formatSize } from '../../lib/format';
 import { play } from '../../lib/play';
-import { listR2Videos } from '../../lib/r2';
+import { listR2Bucket } from '../../lib/r2';
 import {
   cancelDownload, downloadVideo, pauseDownload, percentOf, useReceivedBytes,
 } from '../../lib/downloads';
@@ -30,6 +30,7 @@ export default function R2StorageScreen() {
   const columns = useColumns('r2');
   const { r2Thumbnails } = prefsStore.use();
   const [objects, setObjects] = useState<R2ListedObject[]>([]);
+  const [usage, setUsage] = useState<{ usedBytes: number; fileCount: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<{ key: string; label: string } | null>(null);
@@ -40,7 +41,9 @@ export default function R2StorageScreen() {
     setLoading(true);
     setError('');
     try {
-      setObjects(await listR2Videos(await r2Credentials(storage.id)));
+      const bucket = await listR2Bucket(await r2Credentials(storage.id));
+      setObjects(bucket.videos);
+      setUsage({ usedBytes: bucket.usedBytes, fileCount: bucket.fileCount });
     } catch (cause) {
       setError(message(cause));
     } finally {
@@ -125,7 +128,15 @@ export default function R2StorageScreen() {
           keyExtractor={(item) => item.key}
           contentContainerStyle={objects.length ? { paddingBottom: 32, paddingHorizontal: columns > 1 ? 6 : 0 } : { flex: 1 }}
           refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} tintColor={colors.primary} />}
-          ListHeaderComponent={error ? <Row icon="alert-circle" iconColor={colors.danger} title="Could not refresh" subtitle={error} onPress={() => void load()} /> : undefined}
+          ListHeaderComponent={
+            <>
+              {usage && (
+                <Row icon="server-outline" title={`${usage.usedBytes ? formatSize(usage.usedBytes) : '0 B'} used`}
+                  subtitle={`${usage.fileCount} file${usage.fileCount === 1 ? '' : 's'} in this bucket · ${objects.length} video${objects.length === 1 ? '' : 's'}`} />
+              )}
+              {!!error && <Row icon="alert-circle" iconColor={colors.danger} title="Could not refresh" subtitle={error} onPress={() => void load()} />}
+            </>
+          }
           ListEmptyComponent={<Empty icon="film-outline" title="No video files" detail="This bucket does not contain supported video files." />}
           renderItem={({ item, index }) => {
             const uri = r2Uri(storage.id, item.key);

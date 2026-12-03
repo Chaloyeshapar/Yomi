@@ -85,14 +85,14 @@ export default function SettingsSection() {
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Back up',
-        onPress: () => void exportBackup().catch((error) => Alert.alert('Could not back up', error instanceof Error ? error.message : String(error))),
+        onPress: () => void exportBackup().then((summary) => Alert.alert('Backup created', `Saved: ${summary}.`)).catch((error) => Alert.alert('Could not back up', error instanceof Error ? error.message : String(error))),
       },
     ]);
 
   const restorePlain = (backup: unknown) =>
     Alert.alert(
       'Restore backup?',
-      'This replaces saved settings, playlists, history, resume positions, searches and server connections.',
+      'This replaces all saved settings, playlists, history, resume positions, searches, WebDAV servers and R2 storages with the ones in the file.',
       [
         { text: 'Cancel', style: 'cancel' },
         {

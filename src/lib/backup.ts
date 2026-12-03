@@ -213,18 +213,29 @@ async function createPayload(): Promise<BackupPayload> {
 }
 
 /** Export the complete restorable app configuration as a file that needs no key. */
-export async function exportBackup(): Promise<void> {
-  const backup: PlainBackup = {
-    app: 'yomi',
-    version: 3,
-    createdAt: new Date().toISOString(),
-    data: await createPayload(),
-  };
+export async function exportBackup(): Promise<string> {
+  const data = await createPayload();
+  const backup: PlainBackup = { app: 'yomi', version: 3, createdAt: new Date().toISOString(), data };
 
   const file = new File(Paths.cache, 'yomi-backup.json');
   file.create({ overwrite: true });
   await file.write(JSON.stringify(backup, null, 2));
   await Sharing.shareAsync(file.uri, { mimeType: 'application/json' });
+  return backupSummary(data);
+}
+
+/** What a backup holds, in words, so it is clear everything went in. */
+export function backupSummary(data: BackupPayload): string {
+  const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  return [
+    `${Object.keys(data.prefs).length} settings`,
+    count(data.playlists.length, 'playlist'),
+    count(Object.keys(data.playback).length, 'resume position'),
+    count(data.history.length, 'history entry', 'history entries'),
+    count(data.searches.length, 'search'),
+    count(data.connections.length, 'WebDAV server'),
+    count(data.r2Connections.length, 'R2 storage'),
+  ].join(', ');
 }
 
 /** Select and parse a Yomi backup without changing any app data. */
