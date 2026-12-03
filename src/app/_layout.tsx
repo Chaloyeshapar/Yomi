@@ -5,12 +5,13 @@ import { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { Intro } from '../components/intro';
 import { DownloadNotice } from '../components/download-notice';
 import { forgetLegacySharedR2Credentials } from '../lib/shared-drive';
 import { startDownloadNotifications } from '../lib/download-notification';
 import { tidyDownloads } from '../lib/downloads';
 import { useLibrarySync } from '../lib/library';
-import { hydrateStores } from '../lib/store';
+import { hydrateStores, prefsStore } from '../lib/store';
 import { useColors } from '../theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -42,6 +43,7 @@ function Navigator() {
 
 export default function RootLayout() {
   const [ready, setReady] = useState(false);
+  const [intro, setIntro] = useState(false);
   useEffect(() => {
     hydrateStores().finally(() => {
       try {
@@ -52,9 +54,17 @@ export default function RootLayout() {
       }
       void forgetLegacySharedR2Credentials();
       startDownloadNotifications();
+      const playIntro = prefsStore.get().introAnimation;
+      setIntro(playIntro);
       setReady(true);
-      SplashScreen.hideAsync();
+      // With the intro, it hides the system splash once it is on screen, so nothing flashes between.
+      if (!playIntro) SplashScreen.hideAsync();
     });
   }, []);
-  return <GestureHandlerRootView style={{ flex: 1 }}>{ready ? <Navigator /> : null}</GestureHandlerRootView>;
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      {ready ? <Navigator /> : null}
+      {ready && intro ? <Intro onShown={() => void SplashScreen.hideAsync()} onDone={() => setIntro(false)} /> : null}
+    </GestureHandlerRootView>
+  );
 }
