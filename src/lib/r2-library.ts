@@ -8,7 +8,7 @@ import { deleteR2Object, renameR2Object, type R2Credentials } from './r2';
 import { baseName, BUILTIN_R2_ID, r2Uri, renamedKey, type R2ListedObject } from './r2-utils';
 import { r2AccessKeyKey, r2SecretKeyKey } from './secrets';
 import { sharedDriveCredentials } from './shared-drive';
-import { locationOf, sdCard } from './storage';
+import { locationOf, removeFromSdGallery, sdCard } from './storage';
 import { forgetHistory, r2DownloadsStore, r2Store, renameItem } from './store';
 import type { R2Download } from './types';
 
@@ -53,7 +53,8 @@ export async function removeDownload(download: R2Download): Promise<boolean> {
   if (download.galleryAssetId) {
     try {
       // Asset ids from Asset.create are content:// addresses, which only the new API can delete.
-      if (download.galleryAssetId.startsWith('content:')) await new Asset(download.galleryAssetId).delete();
+      if (locationOf(download.uri) === 'sd') galleryRemoved = removeFromSdGallery(download.galleryAssetId);
+      else if (download.galleryAssetId.startsWith('content:')) await new Asset(download.galleryAssetId).delete();
       else galleryRemoved = await LegacyMediaLibrary.deleteAssetsAsync([download.galleryAssetId]);
     } catch {
       galleryRemoved = false;

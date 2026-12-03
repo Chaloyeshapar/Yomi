@@ -9,7 +9,11 @@ export type StorageLocation = 'internal' | 'sd';
 type Volume = { downloads: string; free: number };
 
 // Android only. Elsewhere, and in builds without the module, there is no SD card.
-const native = requireOptionalNativeModule<{ removableVolumes(): Volume[] }>('YomiStorage');
+const native = requireOptionalNativeModule<{
+  removableVolumes(): Volume[];
+  addToSdGallery(fileUri: string, name: string): Promise<string>;
+  removeFromSdGallery(uri: string): boolean;
+}>('YomiStorage');
 
 export const storageModuleAvailable = () => !!native;
 
@@ -41,3 +45,17 @@ export function downloadDirectory(location = chosenLocation()): Directory {
 
 /** Every storage that is present now, for clean-up. */
 export const presentLocations = (): StorageLocation[] => (sdCard() ? ['internal', 'sd'] : ['internal']);
+
+/** Lists a video on the SD card in the Gallery. Resolves to the Gallery address. */
+export function addToSdGallery(fileUri: string, name: string): Promise<string> {
+  if (!native) return Promise.reject(new Error('This build cannot add to the SD card Gallery.'));
+  return native.addToSdGallery(fileUri, name);
+}
+
+export const removeFromSdGallery = (uri: string): boolean => {
+  try {
+    return native?.removeFromSdGallery(uri) ?? false;
+  } catch {
+    return false;
+  }
+};

@@ -14,7 +14,7 @@ import { lockSharedDrive, sharedDriveIsUnlocked, sharedDriveSecondsLeft, unlockS
 import { presignR2Url } from './r2';
 import { r2Credentials } from './r2-library';
 import { baseName, BUILTIN_R2_ID, localFileName, r2Uri, type R2ListedObject } from './r2-utils';
-import { downloadDirectory, freeSpace, locationOf, presentLocations, sdCard, type StorageLocation } from './storage';
+import { addToSdGallery, downloadDirectory, freeSpace, locationOf, presentLocations, sdCard, type StorageLocation } from './storage';
 import { downloadJobsStore, newId, playbackStore, prefsStore, r2DownloadsStore, renameItem } from './store';
 import type { DownloadJob, R2Connection, R2Download } from './types';
 
@@ -211,15 +211,22 @@ async function finish(job: DownloadJob) {
   clearDownloadProgress(job.uri);
   links.delete(job.uri);
 
-  // The gallery copy is always made on the phone, so it would defeat choosing the SD card.
-  if (!prefsStore.get().r2DownloadsToGallery || locationOf(file.uri) === 'sd') return;
+  if (!prefsStore.get().r2DownloadsToGallery) return;
+  const onSd = locationOf(file.uri) === 'sd';
   // Not awaited: the permission question must not hold up the next download.
   void (async () => {
     try {
-      if (freeSpace('internal') < job.size + SPARE) throw new Error('There is not enough free space on the phone.');
-      const permission = await requestPermissionsAsync(true, ['video']);
-      if (!permission.granted) throw new Error('Gallery permission was not granted.');
-      const galleryAssetId = (await Asset.create(file.uri)).id;
+      // The Gallery copy goes to the same storage the download is on, never to the phone by surprise.
+      const where = onSd ? 'SD card' : 'phone';
+      if (freeSpace(onSd ? 'sd' : 'internal') < job.size + SPARE) throw new Error(`There is not enough free space on the ${where}.`);
+      let galleryAssetId: string;
+      if (onSd) {
+        galleryAssetId = await addToSdGallery(file.uri, job.name);
+      } else {
+        const permission = await requestPermissionsAsync(true, ['video']);
+        if (!permission.granted) throw new Error('Gallery permission was not granted.');
+        galleryAssetId = (await Asset.create(file.uri)).id;
+      }
       r2DownloadsStore.set((list) => list.map((item) => (item.id === download.id ? { ...item, galleryAssetId } : item)));
     } catch (error) {
       Alert.alert('Saved only in Yomi', `"${job.name}" is available offline, but was not added to the Gallery. ${reason(error)}`);

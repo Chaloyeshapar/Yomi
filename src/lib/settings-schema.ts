@@ -105,7 +105,7 @@ export const sections: Record<string, { title: string; summary: string; icon: Ic
       slider('thumbnailWidth', 'Thumbnail width', 64, 480, 1, ' px'),
       slider('thumbnailQuality', 'JPEG image quality', 10, 90, 1, '%'),
       toggle('downloadNotification', 'Download notification', 'Show size, time left and speed in the notification area, and keep downloading when you leave Yomi'),
-      toggle('r2DownloadsToGallery', 'Also add new downloads to device Gallery', 'New downloads are always kept inside Yomi for offline playback. Turn this on to also save a copy to the system gallery. Not used when downloads go to the SD card, because the copy would fill the phone.'),
+      toggle('r2DownloadsToGallery', 'Also add new downloads to device Gallery', 'New downloads are always kept inside Yomi for offline playback. Turn this on to also save a copy to the system gallery. With the SD card selected, the Gallery copy is made on the SD card (Movies/Yomi), so it needs room there too.'),
     ],
   },
   general: { title: 'General', summary: 'Backup, restore and reset', icon: 'construct', color: '#8E8E93', settings: [] },
