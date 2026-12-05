@@ -7,7 +7,7 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, VideoView, type AudioTrack, type SubtitleTrack, type VideoSize } from 'expo-video';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Alert, AppState, PixelRatio, Platform, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, PixelRatio, Platform, StatusBar as RNStatusBar, StyleSheet, Text, View } from 'react-native';
 
 import { Glass } from '../components/glass';
 import { Button, Icon } from '../components/ui';
@@ -107,6 +107,12 @@ export function PlayerScreen() {
   };
 
   // Load whatever the queue points at.
+  // Leaving the player must give the system bars back, or the clock and battery stay hidden.
+  useEffect(() => () => {
+    RNStatusBar.setHidden(false);
+    if (Platform.OS === 'android') NavigationBar.setHidden(false);
+  }, []);
+
   useEffect(() => {
     if (!item) {
       leave();

@@ -30,7 +30,7 @@ function Navigator() {
     <ThemeProvider
       value={{ ...base, colors: { ...base.colors, background: colors.background, card: colors.background, text: colors.text, primary: colors.primary, border: colors.border } }}>
       <View style={{ flex: 1 }}>
-        <StatusBar style={colors.dark ? 'light' : 'dark'} />
+        <StatusBar style={colors.dark ? 'light' : 'dark'} hidden={false} />
         <Stack screenOptions={{ animation: screenAnimation, headerShadowVisible: false, headerTintColor: colors.primary, headerTitleStyle: { color: colors.text, fontWeight: '700' } }}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="player" options={{ headerShown: false, animation: 'fade' }} />
